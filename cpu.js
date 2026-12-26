@@ -1,3 +1,4 @@
+import {drawBridges} from './bridgeLite.js'
 import {drawSafari} from './safariLite.js'
 import {launchLite} from './launch-lite.js'
 import {whales,gardens,reefFloor} from './pod.js'
@@ -817,19 +818,20 @@ export function software(canvas,buildings,biome='neon') {
     c.globalAlpha=1
   }
   function world(s) {
-    const elevation=max(0,s.y-140),angle=s.yaw+(s.orbit||0)
+    const elevation=max(0,s.y-140),angle=s.tree?.camera??(s.yaw+(s.orbit||0))
     F=min(H*.88,W*1.07)/Math.hypot(1,elevation/300)
     const walk=s.mode==='zenji',v=s.vehicle
     let back=walk?(s.orbit?3.4:4.36):s.mode==='jet'?29:s.mode==='whale'?18:v?.back||13
     const aim=walk?.94:v?.aim||0
     Y=H*(.26-.11*min(1,elevation/380)+((walk||v?.back)?(s.look||0)*.17:0))
     A=cos(angle);B=sin(angle)
-    if(!s.underwater&&!['orbit','crane'].includes(s.mode)){
+    if(!s.tree&&!s.underwater&&!['orbit','crane'].includes(s.mode)){
       for(let k=.6;k<back;k+=.62){
         const h=s.y+(H*(walk?.756:.68)-Y)*k/F+aim*.38
         if(obstacle(s.x+k*B,s.z+k*A,h-.16,h+.16,.18,true)){back=max(.45,k-.52);break}
       }
     }
+    if(s.tree)back=s.mode==='zenji'?4.2:6.9
     X=s.x+back*B;Z=s.z+back*A;eye=s.y+(H*(walk?.756:.68)-Y)*back/F
     if(v?.back)eye+=aim*.38
     if(s.mode==='crane'){yard(s.vehicle,s);return}
@@ -1021,8 +1023,8 @@ export function software(canvas,buildings,biome='neon') {
     })
   }
   function zenji(s,belowSurface=false){
-    const moving=min(1,abs(s.speed||0)/2),air=abs(s.vy||0)
-    const phase=t*min(13,5+abs(s.speed||0)),u=moving*sin(phase),face=!!(s.orbit||s.portrait)
+    const moving=min(1,abs(s.speed||0)/2),air=s.tree&&s.tree.mode!=='perch'?4:abs(s.vy||0)
+    const phase=t*min(13,5+abs(s.speed||0)),u=moving*sin(phase),face=!!(s.tree?.mode==='perch'||s.orbit||s.portrait)
     c.lineCap='round'
     // The fallback paints the character in front of the water. Draw the
     // submerged portion faintly before clipping the dry part at the tide.
@@ -1052,6 +1054,10 @@ export function software(canvas,buildings,biome='neon') {
     }
     c.save();c.translate(u*1.21,s.swimming?sin(t*3)*1.7:-u*u*1.86+.31*sin(t*2.17))
     for(const h of [-1,1]){
+      if(['climb','swing'].includes(s.tree?.mode)){
+       const up=s.tree.mode==='swing'
+       childArm(h,24*h,-97,up?h*5:h*21,up?-133:-110+19*sin(10*t)*h,false);continue
+      }
       const wave=s.swimming?30+11*sin(t*3+h):min(15,air*2.28)
       childArm(h,h*(17+.28*wave),-69+u*h*3-wave*.49,h*(17.96+.63*wave),-52.83+u*h*7.34-wave,false)
     }
@@ -1420,9 +1426,9 @@ export function software(canvas,buildings,biome='neon') {
       strip(1135,1145,3.58*k-.11,3.58*k+.11,gold)
       for(let x=1160;x<1240;x+=5){
         const h=lane+7.44*k,y=surface(x)
-        patch(x,x+.18,h,h,'#435764',y+1.1,y+1.1,1.09)
-        patch(x,x+.22,h,h,'#ffb14a',y+1.1,y+1.1,.27)
-        patch(x,x+5,h,h,'#c1c8c6',y+.89,surface(x+5)+.89,.158)
+        patch(x,x+.18,h,h,'#435764',y+.19,y+.19,.19)
+        patch(x,x+.22,h,h,'#ffb14a',y+.22,y+.22,.06)
+        patch(x,x+5,h,h,'#c1c8c6',y+.12,surface(x+5)+.12,.065)
       }
     }
     for(let j=0;j<10;j++)strip(1234,1236.64,j*1.18-5.71,j*1.18-5.09,white)
@@ -1465,6 +1471,20 @@ export function software(canvas,buildings,biome='neon') {
     for(const v of whales(s))add(v,v.size,()=>cetacean(v,false))
     add({x:2120,y:4,z:80},78,gantry)
     flocks(s,add)
+    if(s.mode==='animal'||s.mode==='zenji'){
+     if(!s.tree)for(const g of s.tufts)if(g.fresh)add(g,.5,()=>{
+      for(let i=-4;i<=4;i++)beam(i*5,0,i*13,-90+27*cos(i*4),i%2?'#75ad30':'#97ce3f',9)
+      oval(0,-84,11,11,'#ffcf32')
+     })
+     for(const tree of s.forest)add(tree.cluster,.49,()=>{
+      const color=!tree.ripe?'#72a535':tree.fruit==='mango'?'#ff9823':tree.fruit==='banana'?'#ffdb26':'#a6602f'
+      beam(0,-87,0,0,'#57621c',7)
+      for(let i=-1;i<2;i++){
+       if(tree.fruit==='banana'){beam(i*17,-19,i*25,17,color,18);beam(i*25,17,i*41,26,color,16)}
+       else oval(i*31,i?0:21,22,28,color,'#553d22',3)
+      }
+     })
+    }
     // The same four leaping animals that circle the dive site.
     for(let i=0;i<4;i++){
       const p=t*.33+i*.62
@@ -1477,6 +1497,7 @@ export function software(canvas,buildings,biome='neon') {
     }
     const atlas=s.boats?.find(v=>v.atlas)
     const near=abs(Z-terminals[0].z)<abs(Z-terminals[1].z)?0:1
+    drawBridges(c,s,project,W,H,visible)
     for(const port of [terminals[1-near],terminals[near]]){
       if(abs(X-1220)>1370||abs(Z-port.z)>1320)continue
       terminalGround(port,atlas)
@@ -1887,7 +1908,7 @@ export function software(canvas,buildings,biome='neon') {
       }
       const close=s.portrait||s.orbit
       const scale=mode==='animal'?(v.kind===1?1.64:1.95)*(close?1.12:1):2.03
-      card(W*.5,H*.732,r*scale,()=>{
+      card(W*.5,H*.732-(v.jumpHeight||0)*H*.055,r*scale,()=>{
         if(mode==='animal')return wildlife(v,s)
         const boat=mode==='boat'
         if(boat){c.translate(0,1.58*sin(1.78*t));c.rotate(-(v.heel||0)*.5+.016*sin(t*1.39))}
@@ -1990,12 +2011,28 @@ export function software(canvas,buildings,biome='neon') {
       return {x:0,y:0,behind:true}
     }
     world(s)
+    if(s.tree){
+     const r=s.tree,ax=W*.5,ay=H*(s.mode==='zenji'?.756:.732)
+     if(r.mode==='swing'){
+      const v=project(r.anchor.x,r.anchor.y,r.anchor.z)
+      beam(ax,ay-min(W,H)*.318,v.x,v.y,'#66972e',5)
+     }else if(r.mode==='perch'||r.mode==='climb'){
+      const v=project(r.to.crown.x,r.to.crown.y-.28,r.to.crown.z)
+      if(r.mode==='perch')beam(v.x,v.y,ax+Math.sign(ax-v.x)*28,ay+4,'#804929',14)
+     }
+    }
     c.save()
     if(s.mode!=='crane')controlled(s)
     c.restore()
     for(const item of s.near||[]){
-      const p=project(item.obj.x,item.y,item.obj.z)
+      const o=item.focus||item.obj,p=project(o.x,item.y,o.z)
       item.px=p.x;item.py=p.y;item.on=p.d>.11&&p.d<5500
+      if(item.kind==='nature'||s.vehicle?.truck===true&&(o?.truck===true||item.kind==='crane')){
+       const q=item.kind==='nature'?p:project(o.x,o.y+(o.truck===true?1.65:4),o.z)
+       item.hitX=q.x;item.hitY=q.y
+       item.hitRadius=max(23,min(W*.16,q.k*(item.kind==='nature'?.46:3)))
+       item.hitHeight=max(23,min(H*.21,q.k*(item.action==='grass'?.29:2)))
+      }
       if(item.kind==='whale'||item.kind==='pad'){
         const pad=item.kind==='pad',q=project(item.obj.x,pad?38:item.obj.y,item.obj.z)
         item.hitX=q.x;item.hitY=q.y;item.hitRadius=max(25,min(min(W,H)*.27,q.k*(pad?6:item.obj.size*.45)))

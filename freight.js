@@ -1,6 +1,6 @@
 import * as T from './three.js'
 import {terminals,terminalAt,rampZ} from './freightRoad.js'
-import {createTruck,driveTruck,truckLabel,truckAction} from './trucks.js'
+import {createTruck,driveTruck,truckLabel,truckAction,settleTruck} from './trucks.js'
 import {connectBerth,transferCargo,transferTruck,stackHere,aboard,target,stackLimit,docked} from './dock.js'
 import {dockShip,undockShip,canDock,sailTo,cancelSail} from './boats.js'
 const {PI,hypot,abs,min,max,sin,cos,atan2}=Math,west=PI/2,stop=1304.63
@@ -32,20 +32,23 @@ export function createFreight(s,take,tell,cue){
  const available=(p,kind)=>fleet.filter(v=>!v.aboard&&!busy(v)&&(!kind||v.kind===kind)&&terminalAt(v.z)===p)
  function chooseTruck(kind){
   const p=nearPort()
-  const order=v=>v.aboard&&ship===s.vehicle?-5000:busy(v)?2000:(v.stock.length?-500:0)+station(v,p)
-  const v=fleet.filter(v=>v.kind===kind).sort((a,b)=>order(a)-order(b))[0]
+  const order=v=>v.aboard&&ship===s.vehicle?-5000:busy(v)?2000:
+   hypot(v.x-s.x,v.z-s.z)+(terminalAt(v.z)===p?0:220)-(v.stock.length?64:0)
+  const v=fleet.filter(v=>v.kind===kind&&v!==s.vehicle).sort((a,b)=>order(a)-order(b))[0]
   take('ride',v)
  }
  function parkOthers(v,p){
-  for(const u of available(p))if(u!==v&&(abs(u.z-p.lane)<5.1&&u.x>1291||abs(u.z-p.z)<24&&u.x>1322)){
+  for(const u of available(p))if(u!==v&&!u.wading&&!u.airborne&&u.x<1336&&(abs(u.z-p.lane)<5.1&&u.x>1291||abs(u.z-p.z)<24&&u.x>1322)){
    const x=[1256,1273,1298,1312,1324,1285.5,1245].find(x=>fleet.every(w=>w===u||abs(x-w.x)>10.5||abs(w.z-p.lane-7.2)>3.7))
    if(x==null)return false
+   settleTruck(u)
    Object.assign(u,{x,z:p.lane+7.2,y:1,yaw:west,bank:0,pitch:0,speed:0,turn:0,job:null})
   }
   return true
  }
  function lineUp(v,p){
   if(!parkOthers(v,p))return false
+  settleTruck(v)
   Object.assign(v,{x:stop,z:p.lane,y:1,yaw:west,speed:0,swipe:0,turn:0,bank:0,pitch:0,impact:0,job:null,home:p.id})
   return true
  }
@@ -72,6 +75,7 @@ export function createFreight(s,take,tell,cue){
   const line=[[stop,p.lane,west],[1325.5,p.lane,west],[1328.7,p.lane-1.7,2.36],[1329.65,p.lane-4.8,PI],
    [1329.65,end+4.1,PI],[1329.75,end+1.4,2.53],[1331.6,end,west],[1335,end,west,1.65],[1340.5,end,west,1.65]]
   if(off){line.reverse();ship.truck=null;v.aboard=false}
+  settleTruck(v)
   v.auto={off,p,line,i:0,d:0};ship.rampTruck=v;v.home=p.id
   if(s.vehicle!==v)take('ride',v)
   tell(off?'Driving ashore':'Boarding Atlas')
@@ -100,7 +104,12 @@ export function createFreight(s,take,tell,cue){
  }
  function tickTrucks(dt,clock,input){
   const v=s.vehicle
-  if(v?.truck===true&&!busy(v)&&!v.aboard)driveTruck(v,dt,input,s)
+  for(const u of fleet){
+   if(u.aboard||busy(u))continue
+   if(u===v)driveTruck(u,dt,input,s)
+   else if(u.airborne||u.wading)driveTruck(u,dt,{},s)
+   else{u.speed=u.turn=u.swipe=u.impact=0;u.braking=true}
+  }
   carryTruck(ship)
   if(ship.rampTruck)animate(ship.rampTruck,min(clock,.25)*(input.boost?1.8:1))
   for(const c of s.cranes)if(c.workingTruck&&!c.auto){
@@ -159,7 +168,7 @@ export function createFreight(s,take,tell,cue){
   const v=s.vehicle
   if(busy(v))return
   if(v.aboard)return ship.docked?ramp(v,true):take('boat',ship)
-  tell(truckAction(v,s.t));cue('button')
+  tell(truckAction(v,s.t,s));cue('button')
  }
  function truckText(v){
   return v.auto?v.auto.off?'Driving off…':'Boarding…':v.loading?'Crane busy':v.aboard?ship.docked?'Drive off':'Pilot ship':truckLabel(v,s.t)
@@ -182,7 +191,7 @@ export function createFreight(s,take,tell,cue){
    crane:ship===v&&ship.docked&&!!ship.truck,
    sail:place&&ship.docked&&!truck,cross:!truck&&place&&!ship.docking?'To '+bayNames[dest]:'',
    sailing:ship.docking?.sailing,lock:locked(c)||!!(ship.docking&&ship.port===p.id&&!ship.docking.sailing),
-   info:truck?v.aboard?'On Atlas':v.stock.length?'1 container':Math.round(abs(v.speed)*3.6)+' km/h':isCrane&&!docked(v)?(bay?bay.stock.length+' / '+stackLimit(bay)+' high':v.moves+' moved'):ship.docking?ship.docking.blocked||(ship.docking.sailing?bayNames[ship.port]+' · '+Math.round(abs(ship.z-terminals[ship.port].z))+' m':shipLabel()):status}
+   info:truck?v.aboard?'On Atlas':v.airborne?'In the air':v.floating?'Floating':v.wading?'Shallows':v.stock.length?'1 container':Math.round(abs(v.speed)*3.6)+' km/h':isCrane&&!docked(v)?(bay?bay.stock.length+' / '+stackLimit(bay)+' high':v.moves+' moved'):ship.docking?ship.docking.blocked||(ship.docking.sailing?bayNames[ship.port]+' · '+Math.round(abs(ship.z-terminals[ship.port].z))+' m':shipLabel()):status}
  }
  function freightKey(k){
   const c=s.mode==='crane',v=s.vehicle,truck=v?.truck===true

@@ -1,3 +1,4 @@
+import {bridgeAt} from './bridges.js'
 // The near field is seeded in world-space cells. Each cell borrows the exact
 // coastal triangles beneath it, so even very small details sit on the sand.
 import * as T from './three.js'
@@ -220,7 +221,7 @@ export function makeGrass(scene,day){
   for(let k=0;k<99;k++){
    const x=(i+r())*size,z=(j+r())*size
    const surface=sample(x,z)
-   if(!surface)continue
+   if(!surface||bridgeAt(x,z))continue
    const [y,d,gx,gz]=surface
    if(d<.57||y<sea+.086||gx*gx+gz*gz>.46)continue
    const patch=.49+.21*sin(.78*x+sin(z*.51)*1.5)+.22*cos(.56*z+.71*x)+.19*sin(1.5*z-.31*x)

@@ -231,7 +231,7 @@ function shade(){
 export function makeGroves(scene,day){
  const forest=makeForest(scene,day),treeArray=[]
  treeArray.stamp=0
- const atlas=leafAtlas(),clock={value:0},path={value:new T.Vector3()}
+ const atlas=leafAtlas(),clock={value:0},path={value:new T.Vector3()},perched={value:0}
  const mat=new T.MeshBasicMaterial({vertexColors:true,map:atlas,side:T.DoubleSide,alphaTest:.294,color:day?0xffffff:0x8394d0})
  const animation=`
    #include <begin_vertex>
@@ -242,7 +242,7 @@ export function makeGroves(scene,day){
  `
  mat.customProgramCacheKey=()=>'coastal-groves-'+day
  mat.onBeforeCompile=shader=>{
-  shader.uniforms.swayClock=clock;shader.uniforms.boom=path
+  shader.uniforms.swayClock=clock;shader.uniforms.boom=path;shader.uniforms.perched=perched
   const varyings='varying vec3 grovePoint;varying vec3 lighting;varying vec3 sheen;\n'
   shader.vertexShader='attribute float gust;attribute float tissue;uniform float swayClock;\n'+varyings+shader.vertexShader.replace('#include <begin_vertex>',animation+`
    grovePoint=(instanceMatrix*vec4(transformed,1.)).xyz-cameraPosition;
@@ -255,7 +255,7 @@ export function makeGroves(scene,day){
    sheen=vec3(1.,.89,.54)*(pow(abs(dot(N,normalize(L+V))),28.)*.082+
        through*.037*broad)*tissue*${day?'1.':'.13'};
   `)
-  shader.fragmentShader='uniform vec3 boom;\n'+varyings+shader.fragmentShader.replace('#include <alphatest_fragment>',`
+  shader.fragmentShader='uniform vec3 boom;uniform float perched;\n'+varyings+shader.fragmentShader.replace('#include <alphatest_fragment>',`
    #include <alphatest_fragment>
    diffuseColor.rgb=diffuseColor.rgb*lighting+sheen;
    if(dot(grovePoint,grovePoint)<440.){
@@ -263,6 +263,7 @@ export function makeGroves(scene,day){
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     // A tapered opening matches the projected aircraft at every depth.
     vec3 gap=mat3(viewMatrix)*(grovePoint-boom*q);
+    if(perched>.5&&q>0.&&dot(grovePoint,boom)<dot(boom,boom)*1.044&&length(gap)<.18+1.05*q)discard;
     gap.y*=1.74;
     if(q>0.&&vMapUv.x<.73&&length(gap)<q*(2.8+.21*grain)+.025) discard;
    }
@@ -357,7 +358,9 @@ export function makeGroves(scene,day){
  const props=[],look=new T.Vector3(),last=new T.Vector3()
  return (t,camera)=>{
   craft??=scene.getObjectByName('ZENIX / ZX-01')
-  if(craft?.visible)path.value.subVectors(craft.position,camera.position)
+  perched.value=camera.userData.canopyFocus?1:0
+  if(camera.userData.canopyFocus)path.value.subVectors(camera.userData.canopyFocus,camera.position)
+  else if(craft?.visible)path.value.subVectors(craft.position,camera.position)
   else path.value.set(0,0,0)
   clock.value=t%3600
   const {x,y,z}=camera.position

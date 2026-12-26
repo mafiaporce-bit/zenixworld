@@ -1,3 +1,4 @@
+import {bridgeHit,bridgeY} from './bridges.js'
 import {terminals,roadSurface,roadY} from './freightRoad.js'
 // Spatial index for static collision shapes. Positive Y is up. Rock, trunk and
 // crown are distinct so a walker can cross underneath the same tree a pilot hits.
@@ -64,7 +65,22 @@ function parcel(i,j){
  }
  return grid
 }
+const urbanStands=new Map()
+export function cityTrees(x,z,r){
+ const result=[]
+ for(let i=cell(x-r);i<=cell(x+r);i++)for(let j=cell(z-r);j<=cell(z+r);j++){
+  const list=urbanStands.get(id(i,j))
+  if(list)result.push(...list)
+ }
+ return result
+}
 export function registerTrees(items){
+ urbanStands.clear()
+ for(const t of items)if(!t.bush&&t.y<5&&t.s>.42){
+  const k=id(cell(t.x),cell(t.z))
+  if(!urbanStands.has(k))urbanStands.set(k,[])
+  urbanStands.get(k).push({...t,kind:1,tint:t.tint??.32,a:t.a??0})
+ }
  urban.clear()
  for(const t of items)plant(urban,t)
 }
@@ -77,7 +93,7 @@ export function registerSolids(buildings,posts,rail,length){
   for(let x=1160;x<1240;x+=2){
    const y=roadY(x,lane),Y=roadY(x+2,lane)
    insert(built,box('bridge',x+1,lane,2,14.98,min(y,Y)-.69,max(y,Y)-.13))
-   for(const s of [-1,1])insert(built,box('guardrail',x+1,lane+7.49*s,2,.28,min(y,Y)-.08,max(y,Y)+1.2))
+   for(const s of [-1,1])insert(built,box('guardrail',x+1,lane+7.49*s,2,.28,min(y,Y)-.08,max(y,Y)+.19))
   }
   for(let x=1158;x<1240;x+=12){
    const y=roadY(x,lane)
@@ -162,7 +178,7 @@ function check(list,x,z,lo,hi,r,soft){
 // runs per substep for the player and each active member of the herd.
 export function obstacle(x,z,lo,hi,r,soft=false){
  const k=id(cell(x),cell(z))
- let o=check(built.get(k),x,z,lo,hi,r,soft)||check(urban.get(k),x,z,lo,hi,r,soft)||check(kits.get(k),x,z,lo,hi,r,soft)
+ let o=bridgeHit(x,z,lo,hi,r)||check(built.get(k),x,z,lo,hi,r,soft)||check(urban.get(k),x,z,lo,hi,r,soft)||check(kits.get(k),x,z,lo,hi,r,soft)
  if(o||max(abs(x),abs(z))<832)return o
  // A secondary tree can sprout 11 m beyond its parent parcel.
  const m=r+28
@@ -219,6 +235,7 @@ export function machinery(s,x,z,lo,hi,r,except){
 // porch steps and train platforms. Upper decks also admit passage below.
 export function platform(x,z,y){
  let surface=roadSurface(x,z);if(surface>y)surface=-Infinity
+ const deck=bridgeY(x,z);if(deck<=y)surface=max(surface,deck)
  const k=id(cell(x),cell(z))
  for(const bucket of [built.get(k),kits.get(k)]){
   if(!bucket)continue

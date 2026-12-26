@@ -1,3 +1,6 @@
+import {saveProgress,restoreProgress,hasProgress} from './checkpoint.js'
+import {bridgeStarts} from './bridges.js'
+import {grove} from './canopy.js'
 import {animalNames} from './herds.js'
 import {registerTrees,obstacle,machinery,updateKits} from './field.js'
 import {makeShift,buildings,boostSpeed,nameOf,clamp} from './shift.js'
@@ -15,10 +18,39 @@ const controls=pilot(game,handle),atlas=makeAtlas(game,resume),radar=$('radar').
 let music=read('music',true),mode='menu',previous='menu',biome=read('sky','ruins'),muted=read('muted',false),grade=read('detail',0)
 let canvas=$('world'),engine,built,frame=0,last=0,hintUntil=0,history=read('save')
 s.friends=new Set(history?.friends||[]);s.places=new Set(history?.places||[]);s.builds=history?.builds||[]
-const icons={whale:'🐋',pad:'🚀',rocket:'🚀',zenji:'👦🏻',jet:'🛩️',drone:'🛸',dragon:'🐉',eagle:'🦅',dolphin:'🐬',sub:'🤿',boat:'🚤',crane:'🏗️',orbit:'🚀',ride:'🚗',animal:'🐾',Hippo:'🦛',Tiger:'🐅',Gazelle:'🦌',Zebra:'🦓',Elephant:'🐘',Giraffe:'🦒',Jaguar:'🐆',Flamingo:'🦩',Rhino:'🦏',Ostrich:'🪶',Antelope:'🦌','Cargo truck':'🚛','Dump truck':'🚚','Garbage truck':'♻️','Atlas freighter':'🚢'}
-const icon=t=>icons[t.obj?.name]||icons[t.kind]||'✨'
+const icons={whale:'🐋',pad:'🚀',rocket:'🚀',zenji:'👦🏻',jet:'🛩️',drone:'🛸',dragon:'🐉',eagle:'🦅',dolphin:'🐬',sub:'🤿',boat:'🚤',crane:'🏗️',orbit:'🚀',ride:'🚗',animal:'🐾',Hippo:'🦛',Tiger:'🐅',Gazelle:'🦌',Zebra:'🦓',Elephant:'🐘',Giraffe:'🦒',Jaguar:'🐆',Flamingo:'🦩',Rhino:'🦏',Ostrich:'🪶',Antelope:'🦌',Monkey:'🐒','Cargo truck':'🚛','Dump truck':'🚚','Garbage truck':'♻️','Atlas freighter':'🚢'}
+const icon=t=>t.icon||icons[t.obj?.name]||icons[t.kind]||'✨'
+let savedAt=-Infinity,guarding=false,playing=false
+// Keep one same-page history entry for the game. Leave the browser's own
+// state intact, including when this game is embedded in an app.
+const nav=window.history
+function armBack(){
+ if(!playing||!nav)return
+ try{
+  if(!nav.state?.zenjiPlay)nav.pushState({...nav.state,zenjiPlay:true},'')
+  guarding=!!nav.state?.zenjiPlay
+ }catch{guarding=false}
+}
+addEventListener('popstate',()=>{
+ if(!playing||mode==='menu'||mode==='loading')return
+ armBack()
+ if(mode==='safeBack')return
+ if(['atlas','chooser','roads','help','builder'].includes(mode))dismiss()
+ else pause('safeBack')
+})
+addEventListener('pageshow',e=>{
+ if(e.persisted&&playing){armBack();if(mode==='play')pause('safeBack')}
+})
+addEventListener('beforeunload',e=>{
+ if(playing){remember();e.preventDefault();e.returnValue=true}
+})
 function remember(){
- if(!s.area)return
+ if(!s.area||!playing)return
+ savedAt=performance.now()
+ const ok=saveProgress(game)
+ if(mode!=='menu')save('active',true)
+ set('safeNote',ok?'Your game is saved on this device.':'Your adventure is still here.')
+
  const p=s.mode==='orbit'?s.earth:s.mode==='pad'||s.mode==='rocket'?ports[13]:s
  history={x:p?.x??1332,y:Math.max(8,p?.y??22),z:p?.z??455,yaw:p?.yaw||0,places:[...s.places],friends:[...s.friends],builds:s.builds}
  save('save',history)
@@ -33,7 +65,13 @@ function settings(){
  sound.setMusic(music)
  set('fidelity',['Auto detail','Performance','High detail'][grade])
  sound.setMuted(muted)
- show('continue',!!history)
+ const saved=!!history||hasProgress()
+ show('continue',saved)
+ const interrupted=saved&&read('active',false)
+ document.body.classList.toggle('interrupted',interrupted)
+ set('continue',interrupted?'▶　Keep playing':'Continue exploring')
+ if(interrupted&&$('continue').nextElementSibling!==$('play'))$('play').before($('continue'))
+ else if(!interrupted&&$('continue').nextElementSibling===$('play'))$('hero').append($('continue'))
 }
 function callAnimal(){
  if(mode!=='play'||muted)return
@@ -49,7 +87,7 @@ function sky(n){biome=n;save('sky',n);settings()}
 $('jungle').onclick=()=>sky('ruins');$('neon').onclick=()=>sky('neon')
 function modal(id){
  show('panels',!!id)
- for(const k of ['paused','chooser','atlas','help','builder'])show(k,k===id)
+ for(const k of ['paused','chooser','atlas','help','builder','roads','safeBack'])show(k,k===id)
  $('hud').hidden=mode!=='play'
  document.activeElement?.blur()
  if(id)$(id).scrollTop=0
@@ -59,13 +97,21 @@ function pause(id='paused'){
  sound.update('pause')
  if(id==='atlas')atlas.open()
  if(id==='chooser')activities()
+ if(id==='roads'){
+  $('bridgeList').replaceChildren()
+  for(const p of bridgeStarts)tile('bridgeList',p.name+'<small>'+p.destination+'</small>','🌉',()=>game.driveBridge(p))
+ }
  if(id==='paused')set('journal',s.places.size+' places visited　·　'+s.friends.size+' kinds of friends　·　'+s.builds.length+' creations')
 }
 function resume(){controls.reset();mode='play';modal();last=performance.now();hintUntil=s.t+5}
 function dismiss(){if(mode==='help'&&previous==='menu'){mode='menu';modal()}else if(mode==='help'&&previous==='paused')pause();else resume()}
 for(const el of document.querySelectorAll('.dismiss'))el.onclick=dismiss
 $('manual').onclick=$('guide').onclick=()=>{previous=mode;mode='help';modal('help')}
-$('home').onclick=()=>{remember();mode='menu';s.phase='menu';modal();show('menu',true);show('world',false);settings();sound.update('menu')}
+$('home').onclick=$('backMenu').onclick=()=>{
+ remember();playing=false;save('active',false)
+ if(guarding&&nav?.state?.zenjiPlay)nav.back()
+ guarding=false
+ mode='menu';s.phase='menu';modal();show('menu',true);show('world',false);settings();sound.update('menu')}
 $('restart').onclick=()=>{game.jump(ports[0]);resume()}
 
 $('pauseBtn').onclick=()=>pause()
@@ -80,6 +126,7 @@ async function fallback(){
 }
 async function start(which=0){
  if(mode!=='menu')return
+ playing=true;armBack()
  mode='loading';sound.init();settings();modal();show('loading',true);show('world',true)
  try{
   await document.fonts.ready
@@ -98,13 +145,14 @@ async function start(which=0){
   console.warn('Switching to simple graphics',e)
   try{await fallback();launch(which);engine.render(s,0)}catch(failure){
    console.error(failure);set('loadingText','Unable to load. Please reopen in Chrome or Safari.')
-   setTimeout(()=>{mode='menu';show('loading',false);show('world',false)},2400);return
+   setTimeout(()=>{playing=false;mode='menu';show('loading',false);show('world',false)},2400);return
   }
  }
- show('menu',false);show('loading',false);resume()
+ show('menu',false);show('loading',false);resume();remember()
 }
 function launch(which){
  game.start(which==='resume'&&history?history:ports[which]||ports[0])
+ if(which==='resume'&&restoreProgress(game)){game.update(.001);return}
  if(which==='zenji'){
   game.jump({x:1911,z:753,y:9,yaw:Math.PI})
   game.take('zenji');s.orbit=Math.PI
@@ -133,7 +181,7 @@ $('playZenji').onclick=()=>start('zenji');$('play').onclick=()=>start();$('wharf
 function tile(container,label,emoji,fn){
  const el=document.createElement('button')
  el.innerHTML='<i>'+emoji+'</i><span>'+label+'</span>'
- el.onclick=()=>{fn();if(mode!=='builder'||container==='pieces')resume()}
+ el.onclick=()=>{fn();if(mode==='chooser'||container==='bridgeList'||container==='pieces')resume()}
  $(container).append(el)
 }
 function activities(){
@@ -141,6 +189,9 @@ function activities(){
  $('safari').replaceChildren()
  $('freight').replaceChildren()
  $('chooser').scrollTop=0
+ tile('freight','Monkey Grove','🌴',()=>{game.jump(grove);game.take('zenji')})
+ tile('freight','Bridges','🌉',()=>pause('roads'))
+ tile('freight','Submarine','🤿',()=>game.take('sub'))
  tile('freight','Palm River','🏞️',walkRiver)
  tile('freight','Crane Harbor','🏗️',()=>game.take('crane',s.cranes[1]))
  tile('freight','Sunbird Port','⚓',()=>game.take('crane',s.cranes[3]))
@@ -172,7 +223,7 @@ function activities(){
  tile('rides','Dragon cave','🐉',jump(2))
  tile('rides','Eagle','🦅',take('eagle'))
  tile('rides','Whale Reef','🐋',jump(3))
- tile('rides','Submarine','🤿',take('sub'))
+
  tile('rides','Dolphin','🐬',take('dolphin'))
 
  tile('rides','Spaceplane','🛩️',take('jet'))
@@ -211,14 +262,14 @@ for(const [kind,title,emoji] of [['home','Island hut','🏡'],['tree','Palm tree
 function handle(k){
  if(mode==='loading')return
  if(mode==='menu'){
-  if(k==='Enter'||k==='KeyF'||k==='Space')start()
+  if(k==='Enter'||k==='KeyF'||k==='Space')start(read('active',false)&&hasProgress()?'resume':0)
   if(k==='ArrowLeft'||k==='ArrowRight')sky(biome==='ruins'?'neon':'ruins')
   return
  }
  if(mode==='atlas'){if(k==='KeyM')resume();else atlas.key(k);return}
  if(mode!=='play'){if(k==='Escape'||k==='Enter'||k==='KeyP'||k==='KeyX')dismiss();return}
  if(k==='Escape'||k==='KeyP')return pause()
- if(k==='KeyM'||k==='KeyG')return pause('atlas')
+ if(k==='KeyM'||k==='KeyG'&&!s.tree)return pause('atlas')
  if(k==='KeyX'||k==='Space'&&s.mode==='drone'&&!s.near.length)return pause('chooser')
  if(/^Digit[1-5]$/.test(k)){controls.reset();game.chooseAnimal(+k.slice(-1)-1);hintUntil=s.t+4;return}
  if(k==='KeyH'&&!game.harbor())return callAnimal()
@@ -240,34 +291,74 @@ addEventListener('blur',()=>{controls.reset();if(mode==='play')pause()})
 addEventListener('pagehide',remember)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')pause()})
 addEventListener('resize',()=>{controls.reset();engine?.resize()})
+$('bridgePick').onclick=()=>pause('roads')
+const seats=[0,1,2].map(i=>{
+ const b=$('seat'+i)
+ b.onpointerdown=()=>{b.lock=b.hit?.obj}
+ b.onpointercancel=()=>{b.lock=null}
+ b.onclick=e=>{
+  const same=!e.detail||b.hit?.obj===b.lock
+  b.lock=null
+  if(mode==='play'&&same&&b.hit&&s.vehicle?.truck===true){
+   controls.reset();game.interact(b.hit);hintUntil=s.t+4
+  }
+ }
+ return b
+})
+function seatBar(){
+ const driving=s.vehicle?.truck===true&&!s.vehicle.auto
+ show('nearSeats',driving)
+ if(!driving)return
+ $('bridgePick').disabled=!!(s.vehicle.loading||s.vehicle.aboard)
+ const others=s.near.filter(q=>q.obj?.truck===true).slice(0,2).sort((a,b)=>s.rides.indexOf(a.obj)-s.rides.indexOf(b.obj))
+ const targets=[others[0],others[1],s.near.find(q=>q.kind==='crane')]
+ for(let i=0;i<3;i++){
+  const b=seats[i],q=targets[i]
+  b.hidden=!q;b.hit=q
+  if(q)set(b.id,icon(q)+' '+q.obj.name.replace(' truck',''))
+ }
+}
 const buttons=Array.from({length:5},()=>{
  const b=document.createElement('button');$('spots').append(b)
- b.onpointerdown=e=>{e.preventDefault();if(b.hit&&mode==='play'){controls.reset();game.interact(b.hit);hintUntil=s.t+5}}
+ b.onpointerdown=e=>{
+  e.preventDefault();b.setPointerCapture?.(e.pointerId)
+  b.down={id:e.pointerId,x:e.clientX,y:e.clientY,hit:b.hit}
+ }
+ b.onpointercancel=()=>{b.down=null}
+ b.onpointerup=e=>{
+  const p=b.down;b.down=null
+  if(!p||p.id!==e.pointerId||mode!=='play'||Math.hypot(e.clientX-p.x,e.clientY-p.y)>18)return
+  const q=s.near.find(q=>q.kind===p.hit?.kind&&(q.obj===p.hit.obj||q.obj.id!=null&&q.obj.id===p.hit.obj.id))
+  if(q){controls.reset();game.interact(q);hintUntil=s.t+5}
+ }
  b.onclick=e=>{if(e.detail===0&&b.hit&&mode==='play'){game.interact(b.hit);hintUntil=s.t+5}}
  return b
 })
 function mark(){
  let count=0
  const placed=[]
- const special=o=>o.kind==='pad'||o.kind==='whale'
+ const special=o=>o.kind==='pad'||o.kind==='whale'||o.kind==='nature'||(s.vehicle?.truck===true&&(o.obj?.truck===true||o.kind==='crane'))
  let fins=0
  for(const term of [...s.near].sort((a,b)=>Number(special(b))-Number(special(a)))){
-  if(s.vehicle?.truck===true&&(s.vehicle.auto||term.obj?.truck===true||term.kind==='crane')||s.vehicle?.atlas&&(s.vehicle.docking||term.obj===s.vehicle.truck||term.kind==='crane'))continue
+  if(s.vehicle?.truck===true&&s.vehicle.auto||s.vehicle?.atlas&&(s.vehicle.docking||term.obj===s.vehicle.truck||term.kind==='crane'))continue
   if(!term.on||term.kind==='whale'&&fins>=2)continue
   if(count===(s.mode==='animal'||s.portrait?3:buttons.length))break
   const x=term.px,y=term.py-(special(term)?25:0)
+  if(term.kind==='nature'&&Math.abs(x-innerWidth*.5)<(s.mode==='animal'?67:40)&&Math.abs(y-innerHeight*.5)<innerHeight*.14)continue
+  if(term.kind==='nature'&&x>innerWidth*.48&&y>innerHeight-300)continue
   if((s.vehicle?.truck===true||s.vehicle?.atlas)&&x>innerWidth*.45&&y>innerHeight-300)continue
   if(x<27||x>innerWidth-27||y<54||y>innerHeight*.80)continue
   const riding=s.mode==='animal'||s.mode==='drone'&&s.portrait
   if(!special(term)&&(s.mode==='zenji'||riding)&&Math.abs(innerWidth*.5-x)<(riding?Math.min(innerWidth*.25,innerHeight*.32):76)&&Math.abs(innerHeight*.46-y)<(riding?innerHeight*.33:95))continue
   if(innerHeight>innerWidth&&y<168||x>innerWidth-160&&y<154||x>innerWidth-212&&y>innerHeight-219)continue
-  if(placed.some(p=>Math.abs(x-p.x)<(innerWidth<750?54:96)&&Math.abs(y-p.y)<51))continue
+  if(placed.some(p=>Math.abs(x-p.x)<(innerWidth<=470?54:innerWidth<750?105:129)&&Math.abs(y-p.y)<51))continue
   if((x<innerWidth*.22||x>innerWidth-194)&&y<96)continue
   placed.push({x,y})
   if(term.kind==='whale')fins++
   const b=buttons[count++]
   b.classList.toggle('ocean',special(term))
-  const name=term.kind==='dragon'?'Befriend':term.obj.name
+  b.classList.toggle('leaf',term.kind==='nature')
+  const name=term.kind==='dragon'?'Befriend':term.name||term.obj.name
   b.hit=term;b.hidden=false;b.setAttribute('aria-label',name)
   const html=icon(term)+((innerWidth>720||special(term)&&innerWidth>470)&&term.kind!=='animal'?'<small>'+name+'</small>':'')
   if(b.tag!==html){b.innerHTML=html;b.tag=html}
@@ -275,7 +366,7 @@ function mark(){
  }
  for(;count<buttons.length;count++){buttons[count].hit=null;buttons[count].hidden=true}
 }
-const hints={pad:'Press Launch to fly to space',rocket:'Hold on for liftoff',whale:'Surface to swim up · Ashore to walk on the beach',crane:'Dock Atlas to load the ship · To truck fills a truck',boat:'Push up to sail · Tap a whale to dive with it',drone:'Move with the stick · Swipe to turn, climb or descend',zenji:'Walk with the stick · Swipe to turn',animal:'Tap another animal or choose Switch',sub:'Swipe up and down to change depth',orbit:'Cruise between planets · Drone returns to Earth',dragon:'Swipe up to climb · Hold Boost to soar'}
+const hints={pad:'Press Launch to fly to space',rocket:'Hold on for liftoff',whale:'Surface to swim up · Ashore to walk on the beach',crane:'Dock Atlas to load the ship · To truck fills a truck',boat:'Push up to sail · Tap a whale to dive with it',drone:'Move with the stick · Swipe to turn, climb or descend',zenji:'Walk with the stick · Swipe to turn',animal:'Tap another animal or choose Switch',sub:'Tap a whale to ride · Swipe to change depth',orbit:'Cruise between planets · Drone returns to Earth',dragon:'Swipe up to climb · Hold Boost to soar'}
 function draw(){
  const markPoint=engine.render(s,frameTime)
  mark()
@@ -289,10 +380,23 @@ function draw(){
  $('hud').classList.toggle('crane',crane)
  $('hud').classList.toggle('atWheel',s.vehicle?.truck===true)
  $('hud').classList.toggle('berthed',!!harbor?.sail)
- show('footAction',secondaryDive||s.mode==='zenji'&&!s.swimming)
+ show('footAction',secondaryDive||game.jumpReady())
  set('footAction',secondaryDive?'Dive':'Jump')
  show('shore',swimming)
- show('rideWhale',s.mode==='zenji'&&s.beachside&&s.dip==null)
+ show('rideWhale',s.mode==='zenji'&&s.beachside&&s.dip==null||['sub','dolphin'].includes(s.mode)&&s.dip!=null&&s.near.some(q=>q.kind==='whale'))
+ seatBar()
+ const options=game.canopy.options()
+ $('hud').classList.toggle('forage',!!options.length||!!s.tree)
+ $('hud').classList.toggle('inTree',!!s.tree)
+ for(let i=0;i<3;i++){
+  const id='nature'+i,q=options[i]
+  show(id,!!q&&(s.tree||s.near[0]?.kind!=='nature'||s.near[0].action!==q.action))
+  if(q){
+   set(id,q.icon+' '+q.name)
+   $(id).disabled=s.t<(s.actionFood?.start??-2)+.38
+   $(id).classList.toggle('vine',q.action==='swing')
+  }
+ }
  const truck=s.vehicle?.truck===true
  $('hud').classList.toggle('freighting',!!harbor)
  show('water',!!s.waterHint)
@@ -317,17 +421,17 @@ function draw(){
   if(harbor.cross)set('cross',harbor.cross)
   for(const id of ['sail','board','truckMove','cross'])$(id).disabled=!!(harbor.lock||truck&&harbor.loading)
  }
- $('do').disabled=!!(crane?s.vehicle?.auto:harbor?.loading)
+ $('do').disabled=!!(s.tree?s.tree.mode!=='perch':crane?s.vehicle?.auto:harbor?.loading)
  $('liftIcon').toggleAttribute('hidden',!crane);show('goIcon',!crane)
  if(crane)$('liftIcon').classList.toggle('down',!!(s.vehicle.auto?s.vehicle.auto.drop:s.vehicle.held))
  show('countdown',launch&&s.launch<3.95)
  if(launch)set('countdown',s.launch>=3?'GO!':Math.ceil(3-s.launch))
  show('animalCall',!muted&&['animal','dolphin','sub','whale'].includes(s.mode))
  set('district',s.area)
- set('info',launch?Math.round(s.speed*3.6)+' km/h · '+Math.round(s.y-4)+' m':s.mode==='pad'?'Ready':harbor&&(truck||crane||harbor.sail||harbor.loading||harbor.sailing)?harbor.info:Math.round(s.speed*3.6)+' km/h'+(s.mode==='drone'||s.underwater?' · '+Math.round(s.underwater?s.depth:s.y+4)+' m':''))
+ set('info',s.tree?'🌿 '+Object.values(s.basket).reduce((a,b)=>a+b,0)+' picked':launch?Math.round(s.speed*3.6)+' km/h · '+Math.round(s.y-4)+' m':s.mode==='pad'?'Ready':harbor&&(truck||crane||harbor.sail||harbor.loading||harbor.sailing)?harbor.info:Math.round(s.speed*3.6)+' km/h'+(s.mode==='drone'||s.underwater?' · '+Math.round(s.underwater?s.depth:s.y+4)+' m':''))
  set('go',game.actionLabel())
- set('goIcon',truck?icons[s.vehicle.name]:atlasBoat?'🚢':s.dip!=null?'🌊':s.mode==='pad'?'🚀':launch?'◉':(s.mode==='whale'||s.canDive&&!s.near.length)?'🌊':s.mode==='crane'?'📦':s.near.length?icon(s.near[0]):s.mode==='drone'?'🌍':s.mode==='zenji'?'👟':s.mode==='dolphin'?'🌊':s.mode==='jet'?'🚀':'↗')
- set('clue',s.waterHint?'':truck?s.vehicle.auto?'Hold Boost to speed up the ramp':s.t<hintUntil?'Push forward to drive · Pull back to reverse':'':s.mode==='drone'&&s.area==='Coral Garden'&&s.t<hintUntil?'Tap a whale to ride through the reef':harbor?.sail&&crane&&s.vehicle.ship?(s.vehicle.auto?'Hold Boost to speed up the lift':'Load ship, then sail to the other island'):atlasBoat&&s.t<hintUntil?'Undock to steer or choose the other island':s.dip!=null?'Tap Surface to rise · Ashore to walk':s.mode==='zenji'&&s.beachside&&s.t<hintUntil?'Use the stick to walk · Ride whale to swim':s.t<hintUntil?hints[s.mode]||'Move with the stick · Swipe to turn':'')
+ set('goIcon',s.tree?'↘':truck?icons[s.vehicle.name]:atlasBoat?'🚢':s.dip!=null?'🌊':s.mode==='pad'?'🚀':launch?'◉':(s.mode==='whale'||s.canDive&&!s.near.length)?'🌊':s.mode==='crane'?'📦':s.near.length?icon(s.near[0]):s.mode==='drone'?'🌍':s.mode==='zenji'?'👟':s.mode==='dolphin'?'🌊':s.mode==='jet'?'🚀':'↗')
+ set('clue',s.waterHint?'':s.tree?s.tree.mode==='perch'?'Swipe to look around · Tap a vine to swing':'':options.length&&s.t<hintUntil?'Tap the grass or a tree to explore':truck?s.vehicle.auto?'Hold Boost to speed up the ramp':s.t<hintUntil?'Push forward to drive · Pull back to reverse':'':s.mode==='drone'&&s.area==='Coral Garden'&&s.t<hintUntil?'Tap a whale to ride through the reef':harbor?.sail&&crane&&s.vehicle.ship?(s.vehicle.auto?'Hold Boost to speed up the lift':'Load ship, then sail to the other island'):atlasBoat&&s.t<hintUntil?'Undock to steer or choose the other island':s.dip!=null?'Tap Surface to rise · Ashore to walk':s.mode==='zenji'&&s.beachside&&s.t<hintUntil?'Use the stick to walk · Ride whale to swim':s.t<hintUntil?hints[s.mode]||'Move with the stick · Swipe to turn':'')
  show('message',s.until>s.t&&s.note!==s.area&&s.note!==nameOf(s))
  if(s.until>s.t)set('message',s.note)
  if(frame%5===0){
@@ -350,6 +454,6 @@ function tick(now){
  if(mode!=='play')return
  game.update(frameTime,activeTime);draw();frame++
  sound.update('flight',s.speed/boostSpeed(s),s.boost,clamp((40-s.y)/34)*clamp((75-coast(s.x,s.z))/75),s.mode,s)
- if(frame%400===0)remember()
+ if(now-savedAt>=2500)remember()
 }
 settings();requestAnimationFrame(tick)

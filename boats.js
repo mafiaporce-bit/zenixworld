@@ -1,6 +1,7 @@
 // Maritime traffic and helms. Every hull rendered in the bay is a real
 // simulation object, shared by the traffic controller and the player.
 import {sea,edge,islands,eastShore,coast} from './geography.js'
+import {bridgePiers} from './bridges.js'
 import {terminals,terminalAt} from './freightRoad.js'
 import {grow,stride} from './orchard.js'
 const {sin,cos,PI,min,max,hypot,atan2,abs,exp}=Math,tau=PI*2
@@ -49,6 +50,11 @@ function rockyGap(x,z,r){
 }
 function clearance(x,z,r){
  let h=min(edge-max(abs(x),abs(z))-r,-coast(x,z)-r-4)
+ // Keep the fairway open under the elevated span and out of the pier footings.
+ if(x>905&&x<3080&&z> -230&&z<2210){
+  for(const p of bridgePiers)if(abs(p.x-x)<r+24&&abs(p.z-z)<r+24)
+   h=min(h,hypot(p.x-x,p.z-z)-r-p.w-1.4)
+ }
  // A radial coastline is not a distance field. Check the outer hull as
  // well as its centre close to the steep edges of narrow coves.
  if(h<r*1.25+5&&h> -r-6)for(let i=0;i<12;i++){

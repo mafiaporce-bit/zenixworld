@@ -1,3 +1,7 @@
+import {createCanopy,grove} from './canopy.js'
+import {canJumpAnimal,jumpAnimal} from './herds.js'
+import {bridgeName,bridgeStarts} from './bridges.js'
+import {resetTruck} from './trucks.js'
 import {obstacle,platform,machinery,updateKits} from './field.js'
 import {createRides,moveRides} from './groundrides.js'
 import {rocketHeight} from './launch.js'
@@ -42,12 +46,14 @@ export const nameOf=s=>s.vehicle?.name||({pad:'ZENIX rocket',rocket:'ZENIX rocke
 export function makeShift(cue=()=>{}){
  const s={phase:'menu',mode:'drone',t:0,free:true,builds:[],rides:createRides(buildings),boats:createBoats(),cranes:createCranes(),herds:createHerds(),near:[],places:new Set(),friends:new Set(),travel:0}
  const {ship,shipLabel,dock,truckMain,truckText,freightKey,tickTrucks,harbor,chooseTruck}=createFreight(s,take,tell,cue)
+ const canopy=createCanopy(s,tell,cue)
  const keys=new Set(),stick={x:0,y:0},look={x:0,y:0}
  const held=(...codes)=>codes.some(k=>keys.has(k))?1:0
  function resetInput(){
   keys.clear();stick.x=stick.y=look.x=look.y=s.swivel=0
  }
  function stop(){
+  canopy.reset()
   restoreHeight()
   resetInput()
   lockedUntil=0;priorHit=null;hitTime=-10
@@ -56,16 +62,16 @@ export function makeShift(cue=()=>{}){
  function tell(text){s.note=text;s.until=s.t+2.8}
  function find(){
   const targets=[]
-  if(['drone','zenji','eagle','dragon','animal','ride','boat'].includes(s.mode)){
+  if(!s.tree&&['drone','zenji','eagle','dragon','animal','ride','boat','sub','dolphin'].includes(s.mode)){
    const check=(kind,obj,range,dY=0)=>{
     if(obj===s.vehicle||s.mode==='dragon'&&kind==='dragon')return
     if(abs(s.x-obj.x)>range||abs(s.z-obj.z)>range)return
     const dist=hypot(s.x-obj.x,s.z-obj.z,s.y-obj.y)
     if(dist<range)targets.push({kind,obj,dist,y:obj.y+dY})
    }
-   if(!s.underwater)check('pad',pad,210,16)
-   for(const w of whales(s))check('whale',w,230,3.7)
-   if(!s.underwater){
+   if(!s.underwater&&!['sub','dolphin'].includes(s.mode))check('pad',pad,210,16)
+   for(const w of whales(s))check('whale',w,232,s.underwater?1.2:3.7)
+   if(!s.underwater&&!['sub','dolphin'].includes(s.mode)){
     for(const a of s.rides)check('ride',a,73,a.aim+1.5)
     for(const b of s.boats)check('boat',b,105,b.aim+2)
     for(const c of s.cranes)check('crane',c,125,5)
@@ -76,8 +82,9 @@ export function makeShift(cue=()=>{}){
    const priority=o=>o.kind==='pad'?-220:o.kind==='whale'&&s.mode==='boat'?-104:s.mode==='animal'&&o.kind==='animal'&&o.obj.kind===s.vehicle.kind?120:0
    targets.sort((a,b)=>a.dist+priority(a)-b.dist-priority(b))
   }
-  s.near=targets
-  s.beachside=s.mode==='zenji'&&coast(s.x,s.z)<30
+  canopy.scan()
+  s.near=targets.concat(s.forage)
+  s.beachside=!s.tree&&s.mode==='zenji'&&coast(s.x,s.z)<30
  }
  function walkway(x,z,limit=Infinity){
   const terrain=ground(x,z)
@@ -143,9 +150,24 @@ export function makeShift(cue=()=>{}){
   s.depth=max(0,sea-s.y)
   s.underwater=submerged()
   s.area=hypot(s.x-1232,s.z-255)<44?'Coral Garden':region(s.x,s.z)
+  if(s.vehicle?.truck===true&&!s.vehicle.aboard&&!s.vehicle.airborne&&!s.vehicle.wading)s.area=bridgeName(s.x,s.z)||s.area
+  if(hypot(s.x-grove.x,s.z-grove.z)<23)s.area=grove.name
   if(s.area!=='Open Ocean')s.places.add(s.area)
  }
  const {restoreHeight,submerged,startDip,toggleDip,swimStep,waterSafety}=createShore(s,cue,tell)
+ function driveBridge(p){
+  if(typeof p==='number')p=bridgeStarts[p]
+  if(!p)return
+  const mobile=v=>v?.truck===true&&!v.auto&&!v.loading&&!v.aboard
+  let v=s.vehicle
+  if(!mobile(v)){
+   if(v?.truck===true)return tell('Drive off the ship or finish loading first')
+   v=s.rides.filter(mobile).sort((a,b)=>Number(a.stock.length>0)-Number(b.stock.length>0)||Number(b.kind==='flatbed')-Number(a.kind==='flatbed'))[0]
+  }
+  if(!v||!resetTruck(v,s,p))return tell('Choose a clear road')
+  take('ride',v);tell(p.name+' · '+p.destination)
+ }
+ function jumpReady(){return !s.tree&&!s.swimming&&!s.canDive&&(s.mode==='zenji'||s.mode==='animal'&&canJumpAnimal(s.vehicle))}
  function chooseAnimal(kind){
   // An animal is always available through Switch, even in another part of the world.
   const group=s.herds.filter(a=>a.kind===kind&&a!==s.vehicle)
@@ -158,6 +180,7 @@ export function makeShift(cue=()=>{}){
   if(mode==='dragon'&&hypot(s.x-lair.x,s.z-lair.z)>92){tell('Find the cave on Dragon Island');return}
   if(['crane','boat','animal','ride'].includes(mode)&&!obj)return
   if(s.mode==='boat')s.vehicle.speed=0
+  if(s.vehicle?.truck===true&&!s.vehicle.airborne&&!s.vehicle.auto)s.vehicle.speed=s.vehicle.swipe=0
   restoreHeight()
   const prev=s.mode,old=s.vehicle
   const landing=mode==='zenji'&&(toShore||s.swimming||s.canDive||s.underwater||['whale','sub','dolphin'].includes(prev))
@@ -180,7 +203,7 @@ export function makeShift(cue=()=>{}){
    s.places.add(s.area);s.until=0;cue('button');return
   }
   if(mode==='whale'){
-   Object.assign(s,{x:obj.x,z:obj.z,yaw:obj.yaw,y:-13,canDive:true,portrait:true,pin:null})
+   Object.assign(s,{x:obj.x,z:obj.z,yaw:obj.yaw,y:Math.min(-13,obj.y??-13),canDive:true,portrait:true,pin:null})
    s.friends.add('Whale');startDip()
   }
   if(mode==='ride')obj.speed=obj.swipe=0
@@ -240,6 +263,11 @@ export function makeShift(cue=()=>{}){
   jump(typeof point==='object'?point:ports[0]);cue('start')
  }
  function interact(target=s.near[0]){
+  if(s.tree||target?.kind==='nature'){
+   if(!arguments.length&&s.tree)canopy.release(true)
+   else canopy.action(target)
+   return
+  }
   if(s.vehicle?.truck===true&&!arguments.length){truckMain();return}
   if(s.vehicle===ship&&!arguments.length){dock();return}
   if(s.mode==='pad'){s.mode='rocket';s.launch=0;resetInput();cue('button');return}
@@ -256,6 +284,7 @@ export function makeShift(cue=()=>{}){
   else if(s.mode!=='drone')take('drone')
  }
  function actionLabel(){
+  if(s.tree)return s.tree.mode==='perch'?'Jump down':({climb:'Climbing…',approach:'To the tree…',swing:'Swinging…',down:'Climbing down…',fall:'Jumping…'})[s.tree.mode]
   if(s.vehicle?.truck===true)return truckText(s.vehicle)
   if(s.vehicle===ship)return shipLabel()
   if(s.mode==='pad'||s.mode==='jet')return 'Launch'
@@ -264,11 +293,22 @@ export function makeShift(cue=()=>{}){
   if(s.mode==='whale'||s.canDive&&!s.near.length&&!['dolphin','sub'].includes(s.mode))return 'Dive'
   if(s.mode==='orbit')return 'Return to Earth'
   if(s.mode==='crane')return craneLabel(s.vehicle)
+  if(s.near[0]?.kind==='whale')return 'Ride whale'
+  if(s.near[0]?.kind==='nature')return s.near[0].name
   if(s.near[0])return s.near[0].kind==='dragon'?'Befriend dragon':s.near[0].obj.name
   return s.mode==='zenji'?s.swimming?'Walk ashore':'Jump':s.mode==='sub'?'Dolphin':s.mode==='dolphin'?'Leap':s.mode==='drone'?'Explore':'Drone'
  }
  function key(k){
-  if(k==='KeyN'&&s.beachside&&s.mode==='zenji'){take('whale');return}
+  if(k==='KeyN'&&(s.beachside&&s.mode==='zenji'||['sub','dolphin'].includes(s.mode)&&s.near.some(q=>q.kind==='whale'))){take('whale');return}
+  if(k==='KeyJ'&&s.tree){canopy.release(true);return}
+  if(k==='KeyJ'&&s.mode==='animal'&&!s.canDive){if(jumpAnimal(s.vehicle))cue('leap');return}
+  if(k==='KeyG'&&s.tree){canopy.release();return}
+  if(k==='KeyR'&&s.vehicle?.truck===true&&!s.vehicle.aboard&&!s.vehicle.loading&&!s.vehicle.auto){if(resetTruck(s.vehicle,s))tell('Back on the road');return}
+  if(['KeyI','KeyO','KeyU'].includes(k)&&['zenji','animal'].includes(s.mode)){
+   const option=canopy.options()[['KeyI','KeyO','KeyU'].indexOf(k)]
+   if(option)canopy.action(option)
+   return
+  }
   if(freightKey(k))return
   if(k==='KeyL'){take('zenji',null,true);return}
   if(s.canDive&&(k==='KeyJ'||k==='Space'&&(s.dip!=null||!s.near.length&&!['dolphin','sub'].includes(s.mode)))){toggleDip();return}
@@ -290,6 +330,7 @@ export function makeShift(cue=()=>{}){
  function pan(rad){
   if(s.phase!=='flight'||!Number.isFinite(rad))return
   s.portrait=false
+  if(s.tree){s.tree.camera-=rad;return}
   if(s.mode==='boat'||s.mode==='ride')s.vehicle.swipe=clamp((s.vehicle.swipe||0)+rad,-1.32,1.32)
   else if(s.mode==='animal')s.swivel=clamp(s.swivel+rad,-1.4,1.4)
   else if(s.mode==='crane')s.swivel=clamp(s.swivel+rad*4,-1,1)
@@ -480,17 +521,19 @@ export function makeShift(cue=()=>{}){
   }
   tickTrucks(dt,clock,input)
   moveHerds(s.herds,dt,s.t,m==='animal'?v:null,input,s)
-  if(m!=='boat'&&m!=='crane'&&m!=='animal'&&m!=='ride'){
+  if(!s.tree&&m!=='boat'&&m!=='crane'&&m!=='animal'&&m!=='ride'){
    for(let rem=dt;rem>1e-6;rem-=1/60)moveBody(min(rem,1/60),input)
   }
+  canopy.step(dt,input)
   const before=s.speed
   sync()
   waterSafety(activeTime,up)
+  if(m==='ride'&&v.truck===true&&v.wading){s.waterZone=v.floating?'deep':'shallow';s.waterHint=v.floating?'Floating · Steer ashore':'In the shallows'}
   if(m==='ride'&&v.impact)bump(v.contact||'wall',v.impact,Math.sign(f)*sin(v.yaw),Math.sign(f)*cos(v.yaw),0,2.4)
   if(m==='boat'&&v.impact)bump(v.contact||'splash',v.impact,Math.sign(f)*sin(v.yaw),Math.sign(f)*cos(v.yaw),0,v.radius*.62)
   if(m==='animal'&&v.blocked)bump(v.contact||'tree',before,Math.sign(f)*sin(v.yaw),Math.sign(f)*cos(v.yaw),0,v.reach||1.9)
   find()
   s.travel+=hypot(x-s.x,z-s.z)
  }
- return {s,keys,stick,look,pan,resetInput,key,jump,update,start,take,chooseAnimal,chooseTruck,tell,interact,actionLabel,harbor}
+ return {s,keys,stick,look,pan,resetInput,key,jump,update,start,take,chooseAnimal,chooseTruck,driveBridge,jumpReady,canopy,tell,interact,actionLabel,harbor}
 }

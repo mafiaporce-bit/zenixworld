@@ -17,14 +17,15 @@ const species=[
  ['Ostrich',6.57,3.1,1.48,3.25,10.5,21],
  ['Flamingo',4.96,2.4,1.03,1.79,5.2,10],
  ['Antelope',6.73,3.24,1.52,3.74,10.6,23],
- ['Rhino',8.12,3.37,1.34,3.74,7.8,14]
+ ['Rhino',8.12,3.37,1.34,3.74,7.8,14],
+ ['Monkey',4.51,2.37,.91,1.83,7.5,15.2]
 ]
 export const animalNames=species.map(s=>s[0])
 const beach=(b,x,z)=>b?islandCoast(b,x,z):mainCoast(x,z)
 // The top of each back in bind space. Mounts and the GPU share the same
 // breathing, weight transfer and slope, even on a moving, swimming calf.
 const seats=[[2.162,-.33],[3.507,-.53],[1.145,-.33],[1.595,-.24],[1.316,-.18],
- [2.965,-.03],[1.155,-.184],[1.55,.017],[1.051,.035],[1.628,-.19],[1.816,-.046]]
+ [2.965,-.03],[1.155,-.184],[1.55,.017],[1.051,.035],[1.628,-.19],[1.816,-.046],[.947,.09]]
 // Island meshes are polar wedges. Sample the same two triangles drawn in
 // each wedge instead of the continuous hill, which can sit above the mesh.
 const surfaces=new WeakMap()
@@ -85,9 +86,10 @@ const anatomy=[
  [[-1.01,.185],[-.49,.32],[0,.392],[.52,.287]],
  [[-.486,.147],[-.247,.193],[0,.271],[.32,.194]],
  [[-1.48,.33],[-.85,.361],[0,.393],[.66,.36]],
- [[-2.24,.438],[-1.63,.53],[-.836,.764],[0,.819],[1.036,.693]]
+ [[-2.24,.438],[-1.63,.53],[-.836,.764],[0,.819],[1.036,.693]],
+ [[-.561,.275],[-.314,.313],[0,.275],[.307,.282]]
 ]
-const headroom=[2.34,3.81,1.46,2.39,2.34,5.57,1.47,2.58,1.86,2.923,2.215]
+const headroom=[2.34,3.81,1.46,2.39,2.34,5.57,1.47,2.58,1.86,2.923,2.215,1.346]
 export function animalClearance(a,x,z,X=a.x,Z=a.z,yaw=a.yaw){
  const u=x-X,v=z-Z,q=sin(yaw),c=cos(yaw)
  let d=Infinity
@@ -96,13 +98,13 @@ export function animalClearance(a,x,z,X=a.x,Z=a.z,yaw=a.yaw){
 }
 function footprint(a,x,z,yaw,others,player){
  const q=sin(yaw),c=cos(yaw),y=animalGround(x,z,a.island)
- const head=y+a.scale*headroom[a.kind]+(player?.9:0)
+ const head=y+a.scale*headroom[a.kind]+(player?.9:0)+(a.jumpHeight||0)
  for(const [off,r] of a.profile){
   const u=x+q*off,v=z+c*off
   if(!freePath(u,v,y-.28,head,r))return obstacle(u,v,y-.28,head,r,true)?.type||'tree'
  }
  for(const b of others){
-  if(a===b)continue
+  if(a===b||b.treeMode&&b.y>head)continue
   const d=a.reach+b.reach+.10,dx=x-b.x,dz=z-b.z
   if(dx*dx+dz*dz>d*d)continue
   const u=sin(b.yaw),v=cos(b.yaw)
@@ -132,7 +134,46 @@ function legal(a,x,z,yaw,others,player,child){
  if(abs(h-a.floor)>.012+hypot(dx,dz)*(a.kind<2||a.kind===10?.456:.574))return 'slope'
  return footprint(a,x,z,yaw,others,player)
 }
+// Peak clearances are metres. Hoofed sprinters tuck into a short pronk,
+// cats cover more ground, and waders give a low, wing-assisted hop.
+const peaks=[0,0,1.65,1.16,1.93,0,1.81,1.01,.74,2.1,0,2.34]
+export const canJumpAnimal=a=>!!a&&!!peaks[a.kind]&&!a.treeMode&&a.wet<.49
+export function jumpAnimal(a){
+ if(!canJumpAnimal(a)||a.jumpHeight>0||a.jumpVelocity>0)return false
+ const height=peaks[a.kind]*(a.young?.81:1)*(1-.62*a.wet)
+ a.jumpGravity=a.kind===8?9.3:a.kind===11?15.8:17.6
+ a.jumpVelocity=sqrt(2*a.jumpGravity*height)
+ a.jumpHeight=0
+ a.jumpPeak=height
+ a.jumpLevel=a.y
+ a.jumpWeight=0
+ return true
+}
+function leap(a,dt,t){
+ if(!(a.jumpHeight>0||a.jumpVelocity>0))return
+ const floor=a.y
+ const g=a.jumpGravity,velocity=a.jumpVelocity,h=a.height+.87
+ // Integrate elevation in world space, including a slope or water that
+ // moves underneath the jumper. A low roof stops upward travel only.
+ let next=a.jumpLevel+(velocity-.5*g*dt)*dt
+ a.jumpVelocity=velocity-g*dt
+ if(next>a.jumpLevel){
+  const hit=obstacle(a.x,a.z,a.jumpLevel+h,next+h,a.radius,true)
+  if(hit){next=max(a.jumpLevel,hit.lo-h-.015);a.jumpVelocity=0}
+ }
+ a.jumpHeight=max(0,next-floor)
+ if(!a.jumpHeight){
+  a.jumpVelocity=a.jumpWeight=0;a.landed=t
+  return
+ }
+ a.jumpLevel=a.y=next
+ a.jumpWeight=clamp(a.jumpHeight/a.jumpPeak)
+ a.wet*=1-clamp(a.jumpHeight/.38)
+}
 function slope(a){
+ if(a.treeMode)return {pitch:0,roll:0}
+ if(a.jumpHeight>0)return {pitch:.23*sin((a.jumpVelocity||0)*.21)*min(1,a.jumpWeight*3.6),roll:0}
+
  const {x,z,yaw,kind,scale,island}=a
  const span=(kind===1?1.26:kind===0||kind===10?1.05:kind===5?.785:kind===8?.32:.65)*scale,u=sin(yaw)*span,v=cos(yaw)*span
  const pitch=clamp(atan2(animalGround(x-u,z-v,island)-animalGround(x+u,z+v,island),span*2),-.46,.46)
@@ -141,7 +182,7 @@ function slope(a){
 }
 
 export function animalSeat(a,t){
- const [h,z]=seats[a.kind],p=a.cycle,f=a.motion??0,r=a.run??0
+ const [h,z]=seats[a.kind],p=a.cycle,f=(a.motion||0)*(1-(a.jumpWeight||0)),r=a.run??0
  const broad=a.kind<2||a.kind===10
  const two=a.kind===7||a.kind===8
  const up=.011*sin((t+a.seed*2.86)*1.96)+f*((two?.034+r*.047:broad?.038:.032)*sin(p*2)+r*(two?0:broad?.028:.096)*sin(p+.7))
@@ -225,12 +266,31 @@ export function createHerds(){
   const b=islands[i]
   herd(k,b.x+b.rx*.74,b.z+7,k===6?3:6,20,18,k===5?1:1.26,b)
  }
+ // Troops move along the tree line just above the river, and on the
+ // sheltered side of the smaller islands. Adults and youngsters stay close.
+ herd(11,1018,438,7,18,9,1.36,null)
+ herd(11,1091,514,5,16,9,1.32,null)
+ herd(11,2019,666,6,13,13,1.42)
+ for(const id of [0,5,12,19,21,27,31,40]){
+  const b=islands[id]
+  herd(11,b.x+b.rx*.49,b.z+b.rz*.13,4,15,12,1.33,b)
+ }
  return animals
 }
-const browse=[.38,.235,.292,.269,.325,.204,.312,.328,.274,.31,.21]
-const range=[4.9,8,11,8,8,8,12,10,5,11,6]
-const cruise=[1.04,1.14,1.58,1.32,1.29,1.12,1.52,1.77,.83,1.42,1.06]
+const browse=[.38,.235,.292,.269,.325,.204,.312,.328,.274,.31,.21,.572]
+const range=[4.9,8,11,8,8,8,12,10,5,11,6,5.1]
+const cruise=[1.04,1.14,1.58,1.32,1.29,1.12,1.52,1.77,.83,1.42,1.06,1.63]
 function walk(a,dt,t,active,input,herds,child){
+ if(a.treeMode){
+  a.lastYaw=a.yaw;a.motion=a.run=a.speed=a.turn=a.step=a.spin=a.wet=0
+  a.jumpVelocity=a.jumpHeight=a.jumpWeight=0
+  if(a.treeMode==='approach'){
+   a.motion=.92;a.step=1.43;a.run=.33
+   a.cycle=(a.cycle+dt*TAU*2.72)%TAU
+  }
+  a.floor=animalGround(a.x,a.z,a.island);a.blocked=false
+  return
+ }
  const player=a===active,hippo=a.kind===0,k=a.kind
  let goal=0
  const oldX=a.x,oldZ=a.z,oldYaw=a.lastYaw??a.yaw
@@ -336,6 +396,7 @@ function walk(a,dt,t,active,input,herds,child){
  a.spin=spin*reach/max(.001,drive)*tone*(a.speed<0?-1:1)
  a.cycle=(a.cycle+TAU*(a.speed<0?-1:1)*drive*dt/max(.001,reach*max(.37,tone)))%TAU
  altitude(a,t)
+ leap(a,dt,t)
 }
 export function moveHerds(herds,dt,t,active,input={},s){
  if(!herds)return
@@ -450,7 +511,7 @@ export function makeHerds(scene,day){
  // Contact patches borrow the same stance and stride as the animated
  // feet. Each patch dims on the upswing and follows the terrain slope.
  const footRig=[[-.914,1.16,.47,.956],[-1.19,1.17,.63,1.364],[-.597,.641,.218,.56],[-.597,.705,.191,.382],[-.466,.55,.149,.307],
-  [-.78,.71,.246,.389],[-.629,.645,.22,.55],[.015,.015,.165,.36],[.014,.014,.099,.198],[-.656,.724,.189,.344],[-.82,.967,.414,.81]]
+  [-.78,.71,.246,.389],[-.629,.645,.22,.55],[.015,.015,.165,.36],[.014,.014,.099,.198],[-.656,.724,.189,.344],[-.82,.967,.414,.81],[-.339,.333,.188,.198]]
  const trail=groundTrail(marks,clock)
  const point=new T.Vector3(),offset=new T.Vector3()
  const frame=new T.Object3D(),color=new T.Color(),frustum=new T.Frustum()
@@ -502,22 +563,28 @@ export function makeHerds(scene,day){
     else call=.67*pulse(.63,.55)
    }
    mesh.geometry.getAttribute('voice').setX(i,call)
+   const bite=t-(a.eatTime??-40)
+   const eat=bite>=0&&bite<2.16?min(1,bite*3.36,(2.16-bite)*2.4):0
+   const pose=a.treeMode==='climb'||a.treeMode==='down'?1:a.treeMode==='swing'?2:
+     a.treeMode==='fall'?3:a.treeMode==='perch'?4:0
+   mesh.geometry.getAttribute('action').setXYZW(i,pose===3?1:a.jumpWeight||0,a.eatType==='leaves'?-eat:eat,pose,clamp((a.jumpVelocity||0)*.15,-1,1))
    const plant=mesh.geometry.getAttribute('plant')
    plant.setXYZW(i,0,0,0,0)
-   if(s.underwater)continue
+   if(s.underwater||a.treeMode)continue
    const floating=wet>.025
-   frame.position.y=floating?sea+.177+.09*sin(x*.056+z*.031-t*1.24):y+.048
-   if(floating)frame.rotation.set(0,yaw,0)
+   frame.position.y=floating?sea+.177+.09*sin(x*.056+z*.031-t*1.24):y+.048-(a.jumpHeight||0)
+   if(floating||a.jumpHeight>0)frame.rotation.set(0,yaw,0)
    const w=(kind===1?4.61:kind===0?floating?4.17:3.32:kind===8?1.04:kind===10?3.39:kind===5?2.27:1.938)*scale
    frame.scale.set(w,1,w*(kind===0?1.82:2.11));frame.updateMatrix()
    marks.setMatrixAt(marks.count,frame.matrix)
-   marks.setColorAt(marks.count++,color.setRGB(floating?1:0,floating?.33:.91,0))
-   if(floating||d>56)continue
+   marks.setColorAt(marks.count++,color.setRGB(floating?1:0,floating?.33:.91/(1+1.46*(a.jumpHeight||0)),0))
+   if(floating||d>56||a.jumpHeight>0)continue
    const heavy=kind<2||kind===10,two=kind===7||kind===8,r=a.run||0,spin=a.spin||0
    const [front,rear,side,width]=footRig[kind]
    const stance=two?.642-.315*r:heavy?.618-.236*r:.612-.374*r
    point.copy(frame.position)
    for(let leg=0;leg<(two?2:4);leg++){
+    if(kind===11&&leg===1&&eat>.06)continue
     const left=leg%2,fore=leg<2
     const delay=two?left*.5:kind===5?left*.5+.149*(fore?1:0):heavy?left*.5+(fore?.274+.171*r:0):
       (left*.5+(fore?.248:0))*(1-r)+(left*.125+(fore?.538:0))*r
@@ -545,7 +612,7 @@ export function makeHerds(scene,day){
    if(!m.visible)continue
    m.instanceMatrix.needsUpdate=true
    if(m===marks)m.instanceColor.needsUpdate=true
-   else{m.geometry.getAttribute('plant').needsUpdate=true;m.geometry.getAttribute('voice').needsUpdate=true;m.geometry.getAttribute('gait').needsUpdate=true;m.geometry.getAttribute('pace').needsUpdate=true}
+   else{m.geometry.getAttribute('action').needsUpdate=true;m.geometry.getAttribute('plant').needsUpdate=true;m.geometry.getAttribute('voice').needsUpdate=true;m.geometry.getAttribute('gait').needsUpdate=true;m.geometry.getAttribute('pace').needsUpdate=true}
   }
  }
 }

@@ -1,3 +1,4 @@
+import {bridgeRoutes,bridgeStarts} from './bridges.js'
 import {ports,islands,region,edge,mainCoast,islandCoast,riverZ} from './geography.js'
 const {PI,cos,sin,hypot,max,min,round,abs}=Math, tau=2*PI
 const side=1280, scale=side/(edge*2),at=x=>side*.5+x*scale
@@ -52,6 +53,13 @@ function cartography(){
  for(let x=927;x<1191;x+=6)c.lineTo(at(x),at(riverZ(x)))
  c.lineCap='round';c.strokeStyle='#bdeed3';c.lineWidth=1.72;c.stroke()
  c.strokeStyle='#128897';c.lineWidth=1;c.stroke()
+ c.lineCap='round';c.lineJoin='round'
+ for(const r of bridgeRoutes){
+  c.beginPath();c.moveTo(at(r.x(r.start)),at(r.z(r.start)))
+  c.lineTo(at(r.x(r.end)),at(r.z(r.end)))
+  c.strokeStyle='#173b46';c.lineWidth=1.54;c.stroke()
+  c.strokeStyle=r.spur?'#e1d4ac':'#ffce70';c.lineWidth=.87;c.stroke()
+ }
  return chart
 }
 function craft(ctx,x,y,yaw,k){
@@ -81,14 +89,15 @@ export function navigatorRadar(ctx,s){
 export function makeAtlas(game,close){
  const {s}=game,canvas=$('chart'),ctx=canvas.getContext('2d')
  let selected=ports[0],index=0,pointer=null
- const shortcuts=ports.map((p,i)=>{
+ const locations=ports.concat(bridgeStarts)
+ const shortcuts=locations.map((p,i)=>{
   const el=document.createElement('button')
   el.innerHTML='<span>'+(p.icon||['🌴','🏙️','🗼','🏔️','🏜️','🌳','🌊'][i-6]||'📍')+'</span><span>'+p.name+'</span>'
   el.onclick=()=>choose(i);$('destinations').append(el)
   return el
  })
  function choose(i){
-  index=i;selected=ports[i];draw()
+  index=i;selected=locations[i];draw()
  }
  function draw(){
   ctx.drawImage(cartography(),0,0)
@@ -127,7 +136,7 @@ export function makeAtlas(game,close){
  }
  canvas.onpointermove=point
  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{pointer=null}
- function travel(){game.jump(selected);close()}
+ function travel(){if(bridgeStarts.includes(selected))game.driveBridge(selected);else game.jump(selected);close()}
  function pin(){s.pin={...selected};close()}
  function clear(){s.pin=null;close()}
  $('goto').onclick=travel;$('plot').onclick=pin;$('clearPin').onclick=clear;$('closeAtlas').onclick=close
@@ -136,13 +145,17 @@ export function makeAtlas(game,close){
   else if(k==='Enter')travel()
   else if(k==='KeyC')pin()
   else if(/^Digit[1-9]$/.test(k))choose(+k.slice(-1)-1)
-  else if(k==='Prev'||k==='Next')choose((index+(k==='Prev'?-1:1)+ports.length)%ports.length)
+  else if(k==='Prev'||k==='Next')choose((index+(k==='Prev'?-1:1)+locations.length)%locations.length)
   else if(k.startsWith('Arrow'))pick(selected.x+(k==='ArrowLeft'?-250:k==='ArrowRight'?250:0),selected.z+(k==='ArrowUp'?-250:k==='ArrowDown'?250:0))
  }
  function open(){
   pointer=null
   $('clearPin').hidden=!s.pin
-  if(s.pin){selected=s.pin;index=-1;draw()}
+  if(s.pin){
+   const i=locations.findIndex(p=>p.name===s.pin.name&&p.x===s.pin.x&&p.z===s.pin.z)
+   if(i>=0)choose(i)
+   else {selected=s.pin;index=-1;draw()}
+  }
   else choose(hypot(s.x-ports[0].x,s.z-ports[0].z)<250?1:0)
  }
  return {open,key}

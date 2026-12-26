@@ -1,3 +1,5 @@
+import {makeCanopyArt} from './canopyArt.js'
+import {makeBridges} from './bridgeArt.js'
 import {makeRoads} from './freightRoadArt.js'
 import {makeTrucks} from './trucks.js'
 import {carryTruck} from './freight.js'
@@ -127,7 +129,7 @@ export function graphics(canvas,buildings,biome="neon"){
  let aspect=1,w=1,h=1,fast=0,resolution=low?.65:1,frames=0,elapsed=0
  const fx=lens(renderer,low,day)
  const ocean=makeSeascape(scene,day,renderer.capabilities.isWebGL2),groves=makeGroves(scene,day),port=makeMarina(scene,day,ocean)
- const trucks=makeTrucks(scene,day),roads=makeRoads(scene,day)
+ const orchard=makeCanopyArt(scene,day),bridges=makeBridges(scene,day),trucks=makeTrucks(scene,day),roads=makeRoads(scene,day)
  const dock=makeDock(scene,day),zenji=makeZenji(scene,day,drone.group),wings=makeWings(scene,day)
  const launch=makeLaunch(scene,day),birds=makeBirds(scene,day)
  const herds=makeHerds(scene,day),marine=makeMarine(scene,day)
@@ -186,7 +188,7 @@ export function graphics(canvas,buildings,biome="neon"){
    const front=ease(showcase)
    const helm=mode==='boat'&&s.orbit&&v.helmSeat
    const freighter=mode==='boat'&&v.atlas
-   const q=sin(yaw),c=cos(yaw),a=yaw+(v?.truck===true?.27:freighter?(s.orbit?2.48:.52):helm?(v.kind===4?1.24:v.kind===2?1.61:-1.56):showable?front*(player?2.77:mount?2.27:2.3):s.orbit),dq=sin(a),dc=cos(a)
+   const q=sin(yaw),c=cos(yaw),a=yaw+(v?.truck===true?(s.area.includes('Bridge')?.16:.27):freighter?(s.orbit?2.48:.52):helm?(v.kind===4?1.24:v.kind===2?1.61:-1.56):showable?front*(player?2.77:mount?2.27:2.3):s.orbit),dq=sin(a),dc=cos(a)
    const cameraMode={whale:[17.5-(3.5-2.25*portrait)*front,6.5-front,.8+front*.7],zenji:[4.3,2.11,.95],sub:[12,3.3,1.1],dolphin:[7,2.38,.62],
     dragon:[26,8.5,2.2],jet:[29,9,2.3],eagle:[10.5,4.2,1.05]}
    if(mount){
@@ -260,7 +262,7 @@ export function graphics(canvas,buildings,biome="neon"){
     const cy=y+(helm?(v.floatY??y)-y:0)
     // Retract the camera along its line of sight. Raising the far end after
     // a hit can move it through a ceiling, particularly under the Skyrail.
-    if(!under&&!freighter&&!(v?.truck===true&&(v.auto||v.aboard))){
+    if(!under&&!freighter&&!(v?.truck===true&&(v.auto||v.aboard||v.airborne||v.wading))){
      let reach=back
      const step=back>30?.64:.29
      for(let d=.31;d<=back+step;d+=step){
@@ -298,6 +300,14 @@ export function graphics(canvas,buildings,biome="neon"){
      aim.set(x-dq*8,eye.y-(back+8)*Math.tan(angle),z-dc*8)
     }
    }
+   cam.userData.canopyFocus=null
+   if(s.tree){
+    const a=s.tree.camera,k=mode==='animal'?1.3:1
+    const distance=(s.tree.mode==='swing'?6.4:4.55)*(1+.27*portrait)*k
+    eye.set(x+sin(a)*distance,y+1.95*k,z+cos(a)*distance)
+    aim.set(x,y+.77*k,z);drone.group.visible=false
+    cam.userData.canopyFocus=aim
+   }
    cam.position.copy(eye);cam.fov=(mode==='crane'?70:58)+fast*5+portrait*9
    cam.updateProjectionMatrix();cam.lookAt(aim)
    cam.rotateZ(bank*.066);cam.updateMatrixWorld()
@@ -313,8 +323,8 @@ export function graphics(canvas,buildings,biome="neon"){
    }else{
      if(submerged){for(const [o,vis] of submerged)o.visible=vis;submerged=null;drone.group.visible=!helm&&!pad}
      space.tick(t,cam,s);rides(t,cam,s);creations(t,cam,s)
-     ocean(t,cam,s);grass(t,cam,s);groves(t,cam);port(t,cam,s);carryTruck(s.cranes[1].ship,true);roads(t,cam,s);trucks(t,cam,s);dock(t,cam,s)
-     herds(t,cam,s);wings(t,cam,s);marine(t,cam,s);zenji(t,cam,s)
+     ocean(t,cam,s);grass(t,cam,s);groves(t,cam);port(t,cam,s);carryTruck(s.cranes[1].ship,true);roads(t,cam,s);bridges(t,cam,s);trucks(t,cam,s);dock(t,cam,s)
+     herds(t,cam,s);wings(t,cam,s);marine(t,cam,s);zenji(t,cam,s);orchard(t,cam,s)
      launch.tick(s,cam,dt);birds(t,cam,s)
      air(s,renderer.domElement.height)
      field.draw(t,s,resolution)
@@ -323,9 +333,19 @@ export function graphics(canvas,buildings,biome="neon"){
    fx.draw(scene,cam,fast)
    // Keep touch targets anchored to their 3D objects. The HUD handles overlaps.
    for(const item of s.near){
-     tmp.set(item.obj.x,item.y,item.obj.z).project(cam)
+     const o=item.focus||item.obj
+     tmp.set(o.x,item.y,o.z).project(cam)
      item.px=(tmp.x*.5+.5)*w;item.py=(.5-tmp.y*.5)*h
      item.on=tmp.z<1&&tmp.z>0
+     if(item.kind==='nature'||s.vehicle?.truck===true&&(item.obj?.truck===true||item.kind==='crane')){
+      const low=item.action==='grass',tree=item.kind==='nature'&&!low,crane=item.kind==='crane'
+      const lift=low?.21:tree?(item.focus?0:min(2.6,item.obj.level*.5)):crane?4.6:1.6
+      const scale=h*.5*cam.projectionMatrix.elements[5]/max(1,cam.position.distanceTo(tmp.set(o.x,o.y+lift,o.z)))
+      tmp.project(cam)
+      item.hitX=(tmp.x*.5+.5)*w;item.hitY=(.5-tmp.y*.5)*h
+      item.hitRadius=clamp(scale*(low?.44:tree?.65:3.18),22,min(w,h)*.17)
+      item.hitHeight=clamp(scale*(low?.36:tree?item.focus?1.1:lift:crane?5:1.9),22,h*.24)
+     }
      if(item.kind==='whale'||item.kind==='pad'){
       const o=item.obj,whale=item.kind==='whale'
       tmp.set(o.x,o.y+(whale?.52:0),o.z).project(cam)

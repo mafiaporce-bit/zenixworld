@@ -160,7 +160,7 @@ function canopyMaterial(map,day,district,clock,path){
  return new T.ShaderMaterial({
   side:T.DoubleSide,fog:true,
   defines:{...(district?{DISTRICT:1}:{}),...(day?{DAY:1}:{})},
-  uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),leaf:{value:map},cascade:{value:district},clock,path},
+  uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),leaf:{value:map},cascade:{value:district},clock,path,perched:{value:0}},
   vertexShader:`
    #include <fog_pars_vertex>
    uniform float clock;
@@ -219,14 +219,20 @@ function canopyMaterial(map,day,district,clock,path){
    varying vec2 st;
    uniform sampler2D leaf;
    uniform vec3 path;
+   uniform float perched;
    void main(){
     vec4 texel=texture2D(leaf,st);
     if(texel.a<.34)discard;
-    if((st.x<.5||st.y>.5)&&dot(relativePoint,relativePoint)<512.){
+    if(dot(relativePoint,relativePoint)<512.){
+     bool leafCell=st.x<.5||st.y>.5;
+     float axial=dot(relativePoint,path)/max(.01,dot(path,path));
+     if(perched>.5&&axial<1.05&&axial>0.&&length(relativePoint-path*axial)<.18+1.02*axial)discard;
+     if(leafCell){
      float nearest=clamp(dot(relativePoint,path)/max(.01,dot(path,path)),0.,1.);
      float gap=length(relativePoint-nearest*path);
      float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
      if(gap<1.21+nearest*1.3+grain*.46)discard;
+     }
     }
     gl_FragColor=vec4(texel.rgb*radiance/max(.58,texel.a),1.);
     #include <colorspace_fragment>
@@ -253,7 +259,9 @@ export function makeForest(scene,day,district=null){
  return (t,camera,items)=>{
   if(district&&source!==items){registerTrees(items);source=items}
   craft??=scene.getObjectByName('ZENIX / ZX-01')
-  if(craft?.visible)path.value.subVectors(craft.position,camera.position)
+  mat.uniforms.perched.value=camera.userData.canopyFocus?1:0
+  if(camera.userData.canopyFocus)path.value.subVectors(camera.userData.canopyFocus,camera.position)
+  else if(craft?.visible)path.value.subVectors(craft.position,camera.position)
   else path.value.set(0,0,0)
   clock.value=t%3600
   const eye=camera.position

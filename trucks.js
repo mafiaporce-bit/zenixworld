@@ -1,8 +1,10 @@
 // ZENIX's three interchangeable roll-on bodies. All heights are relative to
 // the tyres' contact plane. Local -Z is the driver's forward direction.
 import * as T from './three.js'
-import {edge,ground,sea} from './geography.js'
-import {terminals,roadY} from './freightRoad.js'
+import {waveTexture,swellGLSL} from './spectrum.js'
+import {edge,ground,sea,waterDepth} from './geography.js'
+import {bridgeRoutes} from './bridges.js'
+import {terminals,roadY,roadSurface} from './freightRoad.js'
 import {obstacle,machinery,platform} from './field.js'
 const {PI,sin,cos,min,max,hypot,abs,exp,atan2}=Math,tau=2*PI
 const clamp=(n,a=0,b=1)=>min(b,max(a,n))
@@ -15,6 +17,7 @@ const specs={
 export function createTruck(kind,x,y,z,yaw=0,home){
  const [name,paint,accent,top]=specs[kind]
  return {kind,name,paint,accent,top,x,y,z,yaw,home,truck:true,stock:[],aboard:false,auto:null,loading:false,
+  vy:0,airborne:false,wading:false,floating:false,splashTime:-10,
   speed:0,turn:0,spin:0,pitch:0,bank:0,swipe:0,impact:0,aim:2.27,raise:7.45,back:14.7,
   job:null,cycle:-10,gravel:true,bins:0,deliveries:0,braking:false,radius:5.15}
 }
@@ -30,12 +33,14 @@ export const truckStops=terminals.flatMap(({lane:laneZ})=>[
 const atStop=v=>truckStops.find(p=>p.kind===v.kind&&hypot(p.x-v.x,p.z-v.z)<16)
 const busy=(v,t)=>v.job&&t-v.cycle<lengths[v.job]&&t>=v.cycle
 export function truckLabel(v,t){
+ if(v.airborne||v.wading)return 'Back to road'
  if(busy(v,t))return v.job==='lights'?'Lights on':v.job==='dump'?'Tipping…':v.job==='refill'?'Loading…':v.recycling?'Recycling…':'Collecting…'
  if(!v.stock.length&&v.kind==='dump'&&!v.gravel)return 'Load gravel'
  if(!v.stock.length&&v.kind==='garbage'&&v.bins&&!atStop(v))return 'Recycle'
  return v.stock.length||v.kind==='flatbed'?'Flash lights':v.kind==='dump'?'Tip dump bed':'Collect bins'
 }
-export function truckAction(v,t){
+export function truckAction(v,t,s){
+ if(v.airborne||v.wading)return resetTruck(v,s)?'Back on the road':'Wait for a clear lane'
  if(v.aboard||v.loading||v.auto)return 'Wait for the truck to stop'
  if(busy(v,t))return truckLabel(v,t)
  v.job=v.stock.length||v.kind==='flatbed'?'lights':v.kind
@@ -56,30 +61,111 @@ export function truckAction(v,t){
  return 'Work lights on'
 }
 
-// Every tyre contact must have a surface. Samples around the front and
-// rear bumpers stop the long chassis clipping the neighbouring cargo stack.
-const road=(x,z,y)=>max(ground(x,z),platform(x,z,y+.54))
+// The centre of mass determines support. The axles set the attitude of the
+// chassis, so losing a front wheel over an edge no longer stops the vehicle.
+const road=(x,z,y)=>max(ground(x,z),platform(x,z,y+.66))
 function clear(v,s,x,z,a){
  if(abs(x)>edge-6||abs(z)>edge-6)return 'edge'
- const q=sin(a),w=cos(a)
- const y=road(x,z,v.y)
- if(y<=sea+.06||abs(y-v.y)>.52)return 'shore'
- const h=v.stock.length?4.27:4.08
+ const q=sin(a),w=cos(a),floor=road(x,z,v.y)
+ if(floor>max(v.y,sea)+.66)return 'rock'
+ const y=max(v.y,floor),h=v.stock.length?4.27:4.08
  for(const j of [-3.7,3.7,0,-1.85,1.85]){
   const X=x+q*j,Z=z+w*j
-  const base=road(X,Z,y)
-  if(base<=sea+.06||abs(base-y)>1.06)return 'shore'
   if(X>1135&&X<1145)for(const stop of truckStops)if(abs(X-stop.x)<3.78&&abs(Z-stop.z)<2.71)return 'station'
+  const base=max(y,road(X,Z,y+abs(j)*.12))
   const lo=base+.31,hi=base+(v.kind==='flatbed'&&!v.stock.length&&j>=0?1.55:h)
-  const hit=obstacle(X,Z,lo,hi,1.49,true)||(s&&machinery(s,X,Z,lo,hi,1.49,v))
-  if(hit)return hit.type
-  if(abs(j)<3)continue
-  for(const k of [-1.21,1.21]){
-   const side=road(X+k*w,Z-k*q,base)
-   if(side<=sea+.06||abs(side-base)>.68)return 'shore'
+  const wall=obstacle(X,Z,lo,hi,1.49,true)
+  // An exiting bumper can overlap the lip of the last support for the
+  // first few frames of a fall. Its contact must not halt outward motion.
+  if(wall&&wall.type!=='guardrail'){
+   const receding=v.departure!=null&&wall.hi<=v.departure+.45&&j*v.speed>=0&&
+     (v.airborne||hypot(v.x-v.dropX,v.z-v.dropZ)<7)&&
+     (wall.type==='bridge'&&!wall.route||wall.type==='wall'&&wall.w>40&&wall.d>30)
+   if(!receding)return wall.type
   }
+  const hit=s&&machinery(s,X,Z,lo,hi,1.49,v)
+  if(hit)return hit.type
  }
  return ''
+}
+export function settleTruck(v){
+ Object.assign(v,{airborne:false,wading:false,floating:false,vy:0,speed:0,turn:0,swipe:0,
+  pitch:0,bank:0,impact:0,contact:null,job:null,bounce:0,splashTime:-10,departure:null})
+}
+// Rejoin the nearest road, parallel to its lane, or start at a named span.
+// Try neighbouring spots too, since the last truck may still be parked there.
+export function resetTruck(v,s,point=null){
+ if(v?.truck!==true||v.aboard||v.loading||v.auto)return false
+ const options=[]
+ function candidate(x,z,y,yaw,penalty=0){
+  const distance=hypot(x-(point?.x??v.x),z-(point?.z??v.z))+penalty
+  options.push({x,z,y,yaw,distance})
+ }
+ if(point)candidate(point.x,point.z,point.y,point.yaw)
+ for(const span of bridgeRoutes){
+  const alongX=span.axis==='x'
+  const X=point?.x??v.x,Z=point?.z??v.z
+  const u=clamp(alongX?X:Z,span.start+8,span.end-8)
+  if(point&&(abs((alongX?Z:X)-span.fixed)>.1||abs((alongX?X:Z)-u)>9))continue
+  const angle=point?.yaw??v.yaw
+  const yaw=alongX?(sin(angle)>0?PI/2:-PI/2):(cos(angle)>0?0:PI)
+  for(const offset of [0,-12,12,-24,24,-36,36]){
+   const p=u+offset
+   if(p>span.start+6&&p<span.end-6)candidate(span.x(p),span.z(p),span.y(p),yaw)
+  }
+ }
+ if(!point)for(const p of terminals){
+  const x=clamp(v.x,p.id?1077:1097,1235)
+  for(const offset of [0,-12,12,-24,24]){
+   const X=x+offset
+   if(X<1240&&roadSurface(X,p.lane)>sea)candidate(X,p.lane,max(roadY(X,p.lane),ground(X,p.lane)),PI/2)
+  }
+  for(const X of [1248,1260,1272,1284,1296,1308,1320])candidate(X,p.lane,1,PI/2)
+ }
+ for(const dest of options.sort((a,b)=>a.distance-b.distance)){
+  const {x,y,z,yaw}=dest
+  const probe={...v,x,z,y,yaw,speed:0,airborne:false,departure:null}
+  // Use the real vehicle as the collision exception, even when a crossing
+  // is selected a second time from the same seat.
+  if(clear(probe,s&&{...s,rides:s.rides.filter(other=>other!==v)},x,z,yaw))continue
+  settleTruck(v);Object.assign(v,{x,y,z,yaw})
+  const q=sin(yaw)*3.26,w=cos(yaw)*3.26
+  v.pitch=atan2(road(x-q,z-w,y)-road(x+q,z+w,y),6.52)
+  return true
+ }
+ return false
+}
+function contact(v,s,dt){
+ const surface=road(v.x,v.z,v.y)
+ const t=s?.t||0
+ if(v.departure!=null&&!v.airborne&&hypot(v.x-v.dropX,v.z-v.dropZ)>7)v.departure=null
+ if(!v.airborne&&!v.wading&&surface<v.y-.38){
+  v.airborne=true;v.vy=0;v.departure=v.y;v.dropX=v.x;v.dropZ=v.z
+  v.speed=Math.sign(v.speed||1)*max(abs(v.speed),4.7)
+ }
+ if(v.airborne){
+  v.vy-=dt*16.2
+  v.y+=v.vy*dt
+  if(v.y>surface)return
+  const speed=-v.vy
+  v.impact=max(v.impact,speed);v.contact=surface<=sea+.012?'splash':'wall'
+  v.bounce=min(1,speed/16);v.landed=t
+  v.vy=0;v.airborne=false
+  v.speed*=v.contact==='splash'?.49:.82
+ }
+ const depth=surface<=sea+.012?waterDepth(v.x,v.z):0
+ if(depth>.024&&!v.wading||v.contact==='splash'&&!v.wading){
+  v.splashTime=t;v.splashX=v.x;v.splashZ=v.z;v.splashYaw=v.yaw
+  v.contact='splash';v.impact=max(v.impact,abs(v.speed)*.6,2.2)
+  v.splashStrength=clamp(v.impact/16,.29,1)
+ }
+ v.wading=depth>.024
+ v.floating=depth>.76
+ const heave=v.floating?.096*sin(t*2.75+v.x*.05)*ease(depth,.76,1.3):0
+ const bounce=v.bounce?v.bounce*sin((t-v.landed)*11)*exp((v.landed-t)*5):0
+ const bottom=surface-min(.76,depth)+heave
+ v.y=v.wading?max(bottom-.22*bounce,v.y-dt*5.5):bottom
+ if(t-v.landed>.9)v.bounce=0
 }
 export function driveTruck(v,dt,input={},s){
  v.impact=0;v.contact=null
@@ -87,35 +173,41 @@ export function driveTruck(v,dt,input={},s){
  const f=clamp(input.f||0,-1,1),r=clamp((input.r||0)+v.swipe*2.36,-1,1)
  if(v.job!=='lights'&&busy(v,s?.t||0)){v.speed=0;v.braking=true;return}
  const loaded=v.stock.length>0
- const target=v.top*f*(f<0?.29:input.boost?1:.49)*(.42+.58*abs(f))*(loaded?.87:1)
+ const target=v.wading?f*(input.boost?10:6):v.top*f*(f<0?.29:input.boost?1:.49)*(.42+.58*abs(f))*(loaded?.87:1)
  const speed=v.speed
- v.speed+=(target-speed)*(1-exp(-dt*(speed*target<0?5.1:!f?3.2:loaded?1.3:1.65)))
+ if(!v.airborne)v.speed+=(target-speed)*(1-exp(-dt*(v.wading?2.7:speed*target<0?5.1:!f?3.2:loaded?1.3:1.65)))
+ else v.speed*=exp(-dt*.045)
  if(abs(v.speed)<.027)v.speed=0
  v.braking=abs(v.speed)<abs(speed)-.015
  v.turn+=(r-v.turn)*(1-exp(-dt*9.4))
- const rate=clamp(v.speed/7.2,-1,1)*(1.29-.53*abs(v.speed)/v.top)
+ const rate=v.airborne?0:v.wading?(f<0?-1:1)*1.31:clamp(v.speed/7.2,-1,1)*(1.29-.53*abs(v.speed)/v.top)
  v.swipe*=exp(-dt*(abs(rate)*2.3+.74))
- const n=max(1,Math.ceil(abs(dt*v.speed)/.47)),d=dt*v.speed/n,da=-v.turn*rate*dt/n
- for(let j=0;j<n&&d;j++){
-  const a=v.yaw+da,x=v.x-sin(a)*d,z=v.z-cos(a)*d
-  const hit=clear(v,s,x,z,a)
-  if(hit){
-   // An inward turn next to a wall can still drive parallel to the wall.
-   const X=v.x-sin(v.yaw)*d,Z=v.z-cos(v.yaw)*d
-   if(abs(da)>.0001&&!clear(v,s,X,Z,v.yaw)){v.x=X;v.z=Z}
-   else{v.impact=abs(v.speed);v.contact=hit;v.speed=0;v.braking=true;break}
-  }else{v.yaw=a;v.x=x;v.z=z}
-  v.y=road(v.x,v.z,v.y)
-  v.spin=(v.spin+d/.57)%tau
+ const n=max(1,Math.ceil(abs(dt*v.speed)/.47),Math.ceil(dt/.035)),step=dt/n
+ for(let j=0;j<n;j++){
+  const d=step*v.speed,da=v.airborne?0:-v.turn*rate*step
+  if(d||da){
+   const a=v.yaw+da,x=v.x-sin(a)*d,z=v.z-cos(a)*d
+   const hit=clear(v,s,x,z,a)
+   if(hit){
+    // Allow parallel movement when turning against a wall.
+    const X=v.x-sin(v.yaw)*d,Z=v.z-cos(v.yaw)*d
+    if(abs(da)>.0001&&!clear(v,s,X,Z,v.yaw)){v.x=X;v.z=Z}
+    else{v.impact=max(v.impact,abs(v.speed));v.contact=hit;v.speed=0;v.braking=true}
+   }else{v.yaw=a;v.x=x;v.z=z}
+   v.spin=(v.spin+d/.57)%tau
+  }
+  contact(v,s,step)
  }
  const q=sin(v.yaw),w=cos(v.yaw)
  const sample=(u,l)=>{
   const h=road(v.x+u*w+q*l,v.z-u*q+w*l,v.y)
   return h>sea+.06&&abs(h-v.y)<1.4?h:v.y
  }
- const slope=atan2(sample(0,-3.26)-sample(0,3.26),6.52)
- const bank=atan2(sample(1.13,0)-sample(-1.13,0),2.26)
- v.pitch+=(slope+clamp((v.speed-speed)*.004,-.03,.017)-v.pitch)*(1-exp(-dt*12))
+ const t=s?.t||0
+ const slope=v.airborne?-Math.sign(v.speed)*clamp(-v.vy*.027,.05,.49):v.floating?.045*sin(2.67*t):atan2(sample(0,-3.26)-sample(0,3.26),6.52)
+ const bank=v.airborne?v.turn*.18:v.floating?.053*sin(t*2.05+3.3):atan2(sample(1.13,0)-sample(-1.13,0),2.26)
+ const rebound=v.bounce?.14*v.bounce*exp((v.landed-t)*4)*cos((t-v.landed)*11):0
+ v.pitch+=(slope+rebound+clamp((v.speed-speed)*.004,-.03,.017)-v.pitch)*(1-exp(-dt*(v.airborne?4:12)))
  v.bank+=(bank+v.turn*.084*v.speed/v.top-v.bank)*(1-exp(-dt*10))
 }
 
@@ -503,13 +595,14 @@ function build(v,mat,wheel,twin){
   lamps.box(s*.863,3.949,-3.323,.32,.141,.277,gold,-3)
  }
  const blink=lamps.done(body)
- const foam=new T.Mesh(new T.PlaneGeometry(5.15,13).rotateX(-PI*.5),new T.ShaderMaterial({
+ const shade=new T.Mesh(new T.PlaneGeometry(5.15,13).rotateX(-PI*.5),new T.ShaderMaterial({
   transparent:true,depthWrite:false,vertexShader:'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:'varying vec2 p;void main(){gl_FragColor=vec4(.009,.013,.019,.82*(1.-smoothstep(.46,1.,pow(abs(p.x),4.)+pow(abs(p.y),4.))));}'
  }))
- foam.position.set(-.14,.067,.36);body.add(foam)
+ shade.position.set(-.14,.067,.36);body.add(shade)
  return {body,tick(v,t){
   truckPose(v,body.matrix);body.matrixWorldNeedsUpdate=true
+  shade.visible=!v.airborne&&!v.wading
   const on=busy(v,t)&&!v.loading&&!v.auto&&!v.aboard
   blink.visible=on?sin(14*(t-v.cycle))>.02:v.braking
   for(const {hub,z,s} of wheels)hub.rotation.set(-s*v.spin,(s<0?PI:0)-(z<0?.413*v.turn:0),0,'YXZ')
@@ -549,7 +642,104 @@ function depot(mat,stop){
  for(const s of [-1,1])body.add(badge(label,4.58,.79,0,2.868,.56*post+s*.088,s<0?PI:0,post===1?'#116750':'#884e15'))
  return body
 }
+// Foamy ring expands from the landing point while the wake stays with the
+// floating vehicle. The wave samples match those used by the ocean shader.
+function makeWash(scene,day){
+ const uniforms={clock:{value:0},age:{value:0},power:{value:0},speed:{value:0},ripples:{value:waveTexture()},
+  center:{value:new T.Vector2()},axes:{value:new T.Vector2()},flow:{value:0}}
+ const surface=new T.Mesh(new T.PlaneGeometry(48,48,38,38).rotateX(-PI/2),new T.ShaderMaterial({
+  uniforms,transparent:true,depthWrite:false,
+  vertexShader:`
+   uniform float clock;
+   uniform float flow;
+   varying vec2 local;
+   varying vec2 place;
+   void wave(vec2 p,vec2 k,float h,float freq,inout vec3 delta,inout vec3 crest){
+    delta.y+=h*sin(dot(p,k)+clock*freq);
+   }
+   void main(){
+    local=position.xz;
+    vec3 p=(modelMatrix*vec4(position,1.)).xyz;
+    place=p.xz;
+    vec2 xz=p.xz; vec3 delta=vec3(0.),swell=vec3(0.);
+    ${swellGLSL}
+    p.y+=.12+delta.y*(1.-.9*flow*(1.-smoothstep(1.5,7.5,length(local))));
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+   }`,
+  fragmentShader:`
+   uniform float clock,age,power,speed;
+   uniform sampler2D ripples;
+   uniform vec2 center,axes;
+   varying vec2 local,place;
+   void main(){
+    vec4 n=texture2D(ripples,place*.083+clock*vec2(.03,-.023));
+    vec4 m=texture2D(ripples,(place+n.gr)*.29+clock*vec2(-.05,.044));
+    vec2 d=place-center;
+    vec2 u=vec2(dot(d,axes),dot(d,vec2(-axes.y,axes.x)));
+    float ripple=length(u*vec2(1.,.79))+(n.r-.5)*1.18+(m.g-.5)*.51;
+    float travel=age*(2.8+2.3*power);
+    float surge=1.-smoothstep(.1,1.93,abs(ripple-2.03-travel));
+    float echo=1.-smoothstep(.084,.65,abs(ripple-.94-.72*travel));
+    float crest=(surge+.48*echo)*(1.-smoothstep(.2,2.17,age))*power;
+    float wake=abs(local.x)-1.69-.147*max(0.,local.y)+(n.g-.5)*.93;
+    float bow=(1.-smoothstep(.08,1.29,abs(wake)))*smoothstep(-5.6,-3.,local.y)*(1.-smoothstep(3.,14.,local.y));
+    float foam=clamp((crest+bow*speed)*(.84*n.b+.62*n.a+1.06*m.b+.18*m.g),0.,.96);
+    gl_FragColor=vec4(${day?'vec3(.81,.96,.95)':'vec3(.09,.35,.42)'},foam);
+   }`
+ }))
+ scene.add(surface);surface.userData.noReflection=true
+ // Droplets launch in radial fans from the two sides and the front axle.
+ const vertices=[]
+ let seed=90511
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ for(let j=0;j<360;j++)vertices.push(rand()*tau,rand(),rand())
+ const dots=new T.BufferGeometry()
+ dots.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ const jet=new T.Points(dots,new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
+  vertexShader:`
+   uniform float age,power;
+   varying float opacity;
+   void main(){
+    float t=max(0.,age-position.z*.126);
+    vec2 direction=vec2(cos(position.x),sin(position.x));
+    vec3 p=vec3(direction.x*1.46,.27,direction.y*4.16);
+    p.xz+=direction*(1.3+position.z*5.)*t;
+    p.y+=t*((3.9+5.62*position.y)*power-8.4*t);
+    opacity=(1.-smoothstep(.48,1.36,age))*smoothstep(-.13,.55,p.y);
+    vec4 eye=modelViewMatrix*vec4(p,1.);
+    gl_Position=projectionMatrix*eye;
+    gl_PointSize=clamp((38.+position.z*94.)/max(1.,-eye.z),1.,18.);
+   }`,
+  fragmentShader:`
+   varying float opacity;
+   void main(){
+    vec2 uv=gl_PointCoord*2.-1.;
+    gl_FragColor=vec4(${day?'vec3(.86,.99,1.)':'vec3(.17,.49,.61)'},opacity*(1.-smoothstep(.23,1.,dot(uv,uv))));
+   }`
+ }))
+ scene.add(jet);jet.frustumCulled=false;jet.userData.noReflection=true
+ return (t,s)=>{
+  const v=s.vehicle
+  jet.visible=surface.visible=false
+  if(v?.truck!==true||v.aboard||v.loading||v.auto||s.underwater)return
+  const age=t-v.splashTime,live=age>=0&&age<2.2
+  if(!live&&!v.wading)return
+  surface.visible=true
+  surface.position.set(v.x,sea,v.z);surface.rotation.y=v.yaw+(v.speed<0?PI:0)
+  uniforms.clock.value=t%12000;uniforms.age.value=live?age:3
+  uniforms.flow.value=s.waterDepth>.02?1:0
+  uniforms.power.value=v.splashStrength||0
+  uniforms.speed.value=v.wading?clamp(abs(v.speed)/7):0
+  if(live){
+   uniforms.center.value.set(v.splashX,v.splashZ)
+   uniforms.axes.value.set(cos(v.splashYaw),-sin(v.splashYaw))
+   jet.position.set(v.splashX,sea,v.splashZ);jet.rotation.y=v.splashYaw
+   jet.visible=age<1.36
+  }
+ }
+}
 export function makeTrucks(scene,day){
+ const wash=makeWash(scene,day)
  const mat=finish(day),wheel=tire(mat,false),twin=tire(mat,true),trucks=new Map()
  const stops=truckStops.map(stop=>{
   const m=depot(mat,stop),{x,z,laneZ}=stop
@@ -558,6 +748,7 @@ export function makeTrucks(scene,day){
   scene.add(m);return m
  })
  return (t,cam,s)=>{
+  wash(t,s)
   for(const [i,stop] of truckStops.entries()){
    const {x,z}=stop,m=stops[i]
    m.visible=!s.underwater&&hypot(x-cam.position.x,z-cam.position.z)<525

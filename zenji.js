@@ -265,6 +265,8 @@ export function makeZenji(scene,day,craft){
    [-28.71,2.34,2.51,.08,1],[-24,2.98,3.08,.08,.98],[-20.8,3.37,3.54,.17,1],[-18.41,3.46,3.66,.29,1],
    [-16.5,3.46,3.68,.32,.98],[-14.86,3.5,3.7,.2,.91],[-13,3.61,3.78,.08,.76],[-9,3.98,4.16,0,.71],[-4,4.15,4.19,0,.67]],5)
   const hand=group(elbow,0,-15,0)
+  // Anchor picked fruit inside the palm, independent of body or camera yaw.
+  if(side===1)group(hand,-2,-4,-.4).name='Zenji hand'
   loft(hand,skin,[[-5.85,.93,1.76,-.04,.95],[-4.9,1.63,2.76,-.12,1],[-3.1,1.98,3.02,-.09,1],[-1.07,2.09,2.5,-.05,1],[.67,1.9,2.19,-.15,1]],0,22)
   for(let j=0;j<4;j++){
    const z=-2.06+j*1.35,end=-8.63+abs(1.23-j)*.85,hook=-side*(1.33+.17*j)
@@ -475,6 +477,99 @@ export function makeZenji(scene,day,craft){
   const amount=max(0,close(u-1,.105),close(u-5.44,.091))
   for(const eye of eyes)eye.scale.y=1-.966*soft(amount)
  }
+ // Blend each action from the current walk cycle. The shoulders, elbows,
+ // knees and ankles retain the rig's existing soft joint deformation.
+ function aim(j,x,y,z,f){
+  const r=j.rotation
+  r.set(r.x+(x-r.x)*f,r.y+(y-r.y)*f,r.z+(z-r.z)*f)
+ }
+ function canopyPose(t,r){
+  const {mode,u}=r
+  if(mode==='climb'){
+   // Opposite hands and feet move together, with a small weight shift
+   // towards the supporting hand as the next foot leaves the bark.
+   const f=soft(u*9)*soft((1-u)*8),p=tau*(r.to.level*.63+.4)*soft(u)
+   const pull=sin(p)
+   body.position.x+=f*4.2*cos(p)
+   body.position.z=-f*(17+24*r.to.s)
+   body.position.y+=f*(2.7*sin(p*2)-3.3)
+   aim(torso,-.27+.032*sin(p*2),-.148*pull,.076*cos(p),f)
+   aim(head,.65,-.16*pull,0,f)
+   for(const {side,arm,elbow,hand,thigh,shin,ankle} of limbs){
+    const stride=side*pull
+    aim(arm,1.92+.58*stride,0,side*.29,f)
+    aim(elbow,.62-.43*stride,-.11*side,-side*.28,f)
+    aim(hand,.29,-side*.57,-side*.09,f)
+    aim(thigh,1.01-.59*stride,0,.29*side,f)
+    aim(shin,-.94+.47*stride,0,0,f)
+    aim(ankle,.17,-.23*side,-.17*side,f)
+   }
+  }else if(mode==='swing'){
+   // Both hands meet the vine. Legs trail on the downswing, then
+   // extend ahead of the hips as the next branch comes into reach.
+   const f=soft(u*9)*soft((1-u)*8),arc=sin(PI*u),kick=-cos(PI*u)
+   body.position.y+=f*(r.grip*100-56.4-body.position.y)
+   body.position.z=f*(13.8-3.45*kick)
+   aim(torso,.15*kick,.026*arc,.036*cos(u*tau),f)
+   aim(head,.037-.125*kick,-.082*arc,.061*arc,f)
+   for(const {side,arm,elbow,hand,thigh,shin,ankle} of limbs){
+    aim(arm,2.61-.19*kick,0,.05*side,f)
+    aim(elbow,.19,-side*.02,-.697*side,f)
+    aim(hand,.1,side*.69,-side*.25,f)
+    aim(thigh,.28+.74*kick+side*.26,0,side*.156,f)
+    aim(shin,-.77-.37*arc-side*.31,0,0,f)
+    aim(ankle,-.37,-.16*side,-.09*side,f)
+   }
+  }else if(mode==='perch'){
+   const sway=sin(t*2.4)
+   body.position.y-=2.9
+   aim(torso,-.074,.062*sway,.046*sway,1)
+   aim(head,.069,.122*sin(t*.95),-.063*sway,1)
+   for(const {side,arm,elbow,thigh,shin,ankle} of limbs){
+    aim(arm,.042,0,side*.884+.119*sway,1)
+    aim(elbow,.27,-side*.26,-side*.139,1)
+    aim(thigh,.27,0,.17*side,1)
+    aim(shin,-.55,0,0,1)
+    aim(ankle,.28,-.24*side,-.17*side,1)
+   }
+  }else if(mode==='fall'||mode==='down'){
+   const f=soft(u*7)*soft((1-u)*6),leap=mode==='fall',spread=leap?1.56:1.1
+   aim(torso,-.115,.064*sin(u*tau),0,f)
+   aim(head,-.24,0,.04,f)
+   for(const {side,arm,elbow,thigh,shin,ankle} of limbs){
+    aim(arm,.19*side,0,side*(spread+.34*sin(PI*u)),f)
+    aim(elbow,.42,-side*.12,0,f)
+    aim(thigh,.61+side*.34,0,.17*side,f)
+    aim(shin,-.96-side*.14,0,0,f)
+    aim(ankle,-.16,-.16*side,-.17*side,f)
+   }
+  }
+ }
+ function gather(t,food,moving){
+  const u=(t-food.start)/(food.until-food.start)
+  if(!(u>=0&&u<1))return
+  const f=soft(u*5)*soft((1-u)*5),reach=1-soft((u-.534)*3.61)
+  const grass=food.type==='grass',bend=grass?f*reach*(1-moving):0
+  // A deep squat keeps both soles on the ground. Bring the plucked
+  // blade or fruit back to eye level before releasing the pose.
+  body.position.y-=51*(1-cos(1.01*bend))
+  body.position.z+=bend*6
+  aim(torso,grass?-.039-1.195*reach*(1-moving):.101*reach,.116,.08,f)
+  aim(head,grass?-.127:.156*reach-.12,-.109,-.052,f)
+  for(const {side,arm,elbow,hand,thigh,shin,ankle} of limbs){
+   if(side>0){
+    aim(arm,.60+reach*(grass?.654:1.38),.135,grass?.346:.61,f)
+    aim(elbow,1.64-reach*1.46,-.092,-.41,f)
+    aim(hand,.21,-.52,-.28,f)
+   }else{
+    aim(arm,grass?.48*reach:.18,-.11,-.73,f)
+    aim(elbow,.46,.11,.17,f)
+   }
+   aim(thigh,1.01,0,.25*side,bend)
+   aim(shin,-2.02,0,0,bend)
+   aim(ankle,1.01,-side*.23,-.25*side,bend)
+  }
+ }
  return function pose(t,cam,s){
   const riding=s.mode==='boat'&&!!s.vehicle?.helmSeat||['animal','drone','dragon','dolphin','eagle','whale'].includes(s.mode)
   root.visible=s.mode==='zenji'||riding
@@ -484,7 +579,9 @@ export function makeZenji(scene,day,craft){
   if(root.parent!==scene)scene.add(root)
   root.scale.setScalar(.01);saddle.visible=life.visible=false
   root.position.set(s.x,s.y,s.z);root.rotation.set(0,s.facing??s.yaw,0)
-  const swim=s.swimming,pace=abs(s.speed||0),moving=soft(pace/2.6),run=soft((pace-3)/5)
+  const tree=s.tree,swim=s.swimming&&!tree
+  const pace=tree?.mode==='approach'?7*sin(PI*tree.u):abs(s.speed||0)
+  const moving=soft(pace/2.6),run=soft((pace-3)/5)
   const jump=!swim&&abs(s.vy)>.01
   cycle+=dt*(swim?3.4+moving*2.15:6.7+5.22*run+1.65*moving)
   const phase=sin(cycle),breath=sin(t*2.53),bounce=moving*(.5-.5*cos(2*cycle))
@@ -495,7 +592,7 @@ export function makeZenji(scene,day,craft){
     swim?.27*phase:.134*phase*moving+rest*.039*sin(t*.85+.49),swim?.096*cos(cycle):.032*cos(cycle)*moving+.033*shift)
   torso.scale.y=1+.007*breath
   head.rotation.set(-torso.rotation.x+.02*breath+liftHead,-.71*torso.rotation.y+.091*sin(t*.91)*(1-moving),.025*sin(1.6*t)-.071*shift)
-  shadow.visible=!swim&&!jump
+  shadow.visible=!tree&&!swim&&!jump
   spray.visible=!!swim
   for(const {side,arm,elbow,hand,thigh,shin,ankle} of limbs){
    const stride=side*phase,back=side*cos(cycle),recover=max(0,back)
@@ -521,6 +618,8 @@ export function makeZenji(scene,day,craft){
    shin.rotation.set(-bend,0,0)
    ankle.rotation.set(-lift+.77*bend-(swim?.84:jump?.47:.38*recover*moving),side*-.152,-spread)
   }
+  if(tree)canopyPose(t,tree)
+  if(!swim&&!jump&&s.actionFood&&(!tree||tree.mode==='perch'))gather(t,s.actionFood,moving)
   flex()
   if(swim){
    for(let i=0;i<beads.count;i++){

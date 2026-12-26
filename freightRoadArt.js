@@ -183,15 +183,8 @@ function bridge(terminal,day,road,pad){
    if(x<1160)continue
    const z=7.49*s
    beam(x,X,z,.25,y-.08,Y-.08,.29,concrete)
-   beam(x,X,z,.12,y+.45,Y+.45,.26,steel)
-   beam(x,X,z,.17,y+.68,Y+.68,.069,chrome)
-   beam(x,X,z,.17,y+.44,Y+.44,.069,chrome)
-   beam(x,X,z,.145,y+.99,Y+.99,.09,chrome)
-   if(x%4===0){
-    beam(x,x+.2,z,.28,y+.18,y+.18,1.02,steel)
-    beam(x-.018,x+.218,z,.296,y+.78,y+.78,.32,yellow)
-    beam(x-.018,x+.218,z,.296,y+1.10,y+1.10,.12,0xfff6db)
-   }
+   beam(x,X,z,.22,y+.12,Y+.12,.075,x%4===0?yellow:chrome)
+   if(x%4===0)beam(x,x+.24,z,.26,y+.17,y+.17,.035,0xfff6db)
   }
  }
  for(let x=1158;x<1240;x+=12){

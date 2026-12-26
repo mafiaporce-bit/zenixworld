@@ -1,5 +1,6 @@
 // Terrain placement has no renderer dependency. Trees and shoreline rocks
 // are seeded once per parcel so physics and rendering agree on every return.
+import {bridgeAt} from './bridges.js'
 import {islands,sea,mainCoast,islandCoast,riverBank,riverZ,riverWidth,eastShore,ground,shoreStructures} from './geography.js'
 const {abs,max,min,sin,cos,PI}=Math,tau=2*PI
 function rng(seed){
@@ -40,6 +41,7 @@ export function grow(i,j){
   if(kind===2&&y>sea+1.8)return
   const tall=kind===0?.84+r()*.43:kind===1?.67+r()*.66:.56+r()*.59
   const base=kind===2?(d<0?sea-.28:y-.12):y
+  if(bridgeAt(x,z,kind===2?s+1.6:5.3*s+2.5))return
   trees.push({kind,x,y:base,z,s,a:angle,tall,tint:moisture})
  }
  // Broken palm clusters continue up the tidal river. The bed itself is

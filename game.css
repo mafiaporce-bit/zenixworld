@@ -263,3 +263,60 @@ kbd{font:10px Telemetry,monospace;color:#84f8ee}#destinations [aria-pressed=true
 #hud.crane #buttons #truckMove::before,#hud #buttons #board::before{content:"";display:block;flex:none;width:21px;height:18px;background:currentColor;clip-path:polygon(0 8%,61% 8%,61% 32%,81% 32%,100% 59%,100% 84%,91% 84%,86% 97%,74% 97%,68% 84%,36% 84%,31% 97%,18% 97%,13% 84%,0 84%)}
 #hud #buttons #board::before{display:none}
 @media(max-width:375px){#hud.crane #buttons #truckMove::before{width:16px;height:14px}}
+/* Keep the thumb well inside the edge gesture zone. */
+#hud #stick{left:max(env(safe-area-inset-left),clamp(26px,5vw,70px));bottom:max(5.2vh,calc(env(safe-area-inset-bottom) + 22px))}
+#safeBack{width:min(90vw,385px);text-align:center}
+#safeBack .shield{font-size:50px}
+#safeBack h2{margin:8px 0}
+#safeBack p{color:#c3efef;font-size:15px}
+#safeBack button{width:100%;margin-top:12px}
+#safeBack .primary{min-height:68px;font-size:21px}
+#backMenu{color:#c2deda;font-size:14px}
+.interrupted #continue{background:linear-gradient(#a6ffeb,#60e8d3);color:var(--ink);margin:10px 0 0;font-size:20px;min-height:54px;box-shadow:inset 0 -3px 0 #1f726b55}
+.interrupted #play{color:white;background:#063344de;min-height:42px;font-size:17px;margin:7px 0;box-shadow:none}
+#bridgeList{grid-template-columns:1fr 1fr}
+#bridgeList button{flex-direction:column;line-height:1.15;min-height:86px;gap:5px;background:linear-gradient(165deg,#19566a,#06354b);padding:9px 2px}
+#bridgeList i{font-size:27px;font-style:normal}
+#bridgeList small{display:block;color:var(--sea);margin-top:6px;font-size:12px}
+#roads p{font-size:14px;color:#c9edf1}
+#nearSeats{position:absolute;display:flex;gap:5px;left:50%;transform:translateX(-50%);top:max(var(--pad),env(safe-area-inset-top));justify-content:center}
+#nearSeats button{font-size:13px;min-height:46px;white-space:nowrap;padding:5px 10px;background:#062c40ed;border-color:#98dfdf77}
+#nearSeats #bridgePick{border-color:#f7d380bf;color:#ffe29a}
+#hud.forage #buttons{width:min(49vw,223px);gap:5px}
+#hud.forage #buttons #jet,#hud.forage #buttons #return{grid-column:auto;min-height:45px}
+#hud.forage #buttons button.nature{grid-column:1/-1;background:linear-gradient(140deg,#09544cfa,#0a4144f2);color:#ecfff4;border-color:#9affbb91;font-size:15px;min-height:46px}
+#hud.forage #buttons .nature.vine{background:#a6ffcd;color:#083b37;box-shadow:inset 0 -3px 0 #35ab8970}
+#hud.inTree #buttons #jet{display:none}
+#hud.inTree #buttons #return{grid-column:1/-1}
+#hud.inTree #do:disabled{color:#ffeab1;background:#112d39bd}
+#hud #spots .leaf{border-color:#bdff90;background:#06403ac9;color:white;box-shadow:0 2px 7px #03372855}
+#hud #spots .leaf::after{border-top-color:#bdff90}
+@media(max-width:940px),(orientation:portrait){
+ #nearSeats{top:calc(max(var(--pad),env(safe-area-inset-top)) + 68px)}
+ #nearSeats button{padding:3px 7px}
+ #hud:has(.tools #footAction:not([hidden])) #mapBtn span{display:none}
+}
+@media(orientation:portrait){
+ #hud.atWheel #bottom{top:calc(max(var(--pad),env(safe-area-inset-top)) + 119px)}
+ #hud.atWheel #clue{display:none}
+ #nearSeats{width:98vw}
+ #nearSeats button{flex:0 1 auto;font-size:clamp(11px,3.25vw,14px);padding:2px 5px;white-space:normal;line-height:1.05}
+ #hud #stick{width:min(34vw,155px)}
+ #hud #message{pointer-events:none}
+ #hud.forage #buttons #do{min-height:49px}
+ #hud.forage #buttons button.nature{min-height:45px}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #hud #stick{width:min(22vw,130px);left:max(32px,env(safe-area-inset-left))}
+ #hud.forage #buttons{gap:4px;bottom:10px;width:165px}
+ #hud.forage #buttons button.nature,#hud.forage #buttons #return,#hud.forage #buttons #jet{min-height:36px;font-size:13px}
+ #hud.atWheel #message{top:34%}
+ #nearSeats{top:58px}
+ #nearSeats button{min-height:36px;font-size:12px}
+ .interrupted #continue{min-height:36px;margin:6px 0 0;font-size:16px}
+ .interrupted #play{min-height:28px;font-size:14px;margin:4px 0}
+}
+@media(max-height:400px) and (orientation:landscape){
+ .interrupted #hero .eyebrow{display:none}
+ .interrupted #hero h1{font-size:9vh}
+}

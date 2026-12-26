@@ -1,3 +1,4 @@
+import {capuchin} from './monkey.js'
 import {safari} from './safari.js'
 import {wildlifeShadow} from './shadows.js'
 // Parametric anatomy for the lagoon. A loft follows the spine and each limb
@@ -280,6 +281,8 @@ function anatomy(kind,distant){
    tail.push([.122*sin(t*6),.922-(jaguar?.586:.691)*sin(2.49*t),.894+(jaguar?.953:1.162)*t,r,r,(j%4<2&&(!jaguar||j>12))||j>=20?dark:gold])
   }
   limb(tail,gold,10)
+ }else if(kind===11){
+  capuchin({bind,spine,limb,oval,eyes,distant})
  }else if(kind>=5){
   safari(kind,{bind,spine,limb,oval,eyes,legs,distant})
  }else{
@@ -328,6 +331,7 @@ function anatomy(kind,distant){
  geo.setAttribute('baseTone',new T.Float32BufferAttribute(pigment,3))
  geo.setAttribute('joint',new T.Float32BufferAttribute(bones,4))
  geo.setAttribute('plant',new T.InstancedBufferAttribute(new Float32Array(128*4),4).setUsage(T.DynamicDrawUsage))
+ geo.setAttribute('action',new T.InstancedBufferAttribute(new Float32Array(128*4),4).setUsage(T.DynamicDrawUsage))
  geo.setAttribute('voice',new T.InstancedBufferAttribute(new Float32Array(128),1).setUsage(T.DynamicDrawUsage))
  geo.setAttribute('gait',new T.InstancedBufferAttribute(new Float32Array(128*4),4).setUsage(T.DynamicDrawUsage))
  geo.setAttribute('pace',new T.InstancedBufferAttribute(new Float32Array(128*4),4).setUsage(T.DynamicDrawUsage))
@@ -342,7 +346,7 @@ export function animalMesh(kind,day,clock,distant=false){
   vertexShader:`
    #include <fog_pars_vertex>
    uniform float clock;
-   attribute vec4 joint,gait,pace,plant;attribute float voice;
+   attribute vec4 joint,gait,pace,plant,action;attribute float voice;
    attribute vec3 baseTone;
    varying vec3 pos,n,tone,ray;
    varying vec4 id;
@@ -350,6 +354,11 @@ export function animalMesh(kind,day,clock,distant=false){
    void main(){
     float phase=gait.x,motion=gait.y,seed=gait.z,wet=gait.w;
     float time=clock+seed*2.86,run=pace.y;
+    // Action packs flight, feeding, tree pose and vertical velocity.
+    // Keep this attribute in the instanced path so shadows animate too.
+    float leap=action.x,eating=abs(action.y),branch=action.z;
+    float bite=sin(clock*14.1+seed),grab=clock*6.4+seed;
+    motion*=1.-leap;
     vec3 p=position,N=normal;
     // Soften the shoulder blend where the moving legs meet the ribcage.
     if(joint.x>.5&&joint.x<4.5){
@@ -410,7 +419,7 @@ export function animalMesh(kind,day,clock,distant=false){
      air=air*air*motion;
      float t=clamp(1.-p.y/root.x,0.,1.);
      float foot=smoothstep(.71,.93,t),elbow=4.*t*(1.-t);
-     float reach=cycle*(pace.x+pace.z*p.x);
+     float reach=cycle*(pace.x+pace.z*p.x)*(1.-leap);
      float fold=(fore?-.112:.114)*air;
      #if ANIMAL == 7 || ANIMAL == 8
       // Fold the ankle behind the shin and keep the toe ahead at touchdown.
@@ -430,6 +439,45 @@ export function animalMesh(kind,day,clock,distant=false){
      // A little extra clearance for the tucked paws at full gallop.
      #if ANIMAL > 1
       p.y+=air*run*max(0.,sin(phase+.7))*.05;
+     #endif
+     #if ANIMAL == 11
+      // Raise and lower the arms about their own shoulders. The inside
+      // elbow stays flexed during a reach, straightening as its hand grips.
+      float sideSign=side>.5?-1.:1.;
+      float swing=sin(grab)*sideSign;
+      if(fore){
+       float raise=leap*(1.24+.21*action.w+.14*sideSign);
+       if(branch==1.)raise=1.95+.43*swing;
+       if(branch==2.)raise=2.74+.22*sideSign+.14*sin(grab*.71);
+       if(branch==4.)raise=1.26+.05*swing;
+       if(side>.5)raise=mix(raise,(action.y<0.?1.83:1.635)+.064*bite,eating);
+       p.x+=sideSign*min(raise,1.)*(.12*t+.16*elbow);
+       p.z+=min(raise,1.)*(.032*t+.11*elbow);
+       p.yz=turn(raise)*(p.yz-root)+root;N.yz=turn(raise)*N.yz;
+       if(eating>0.&&side>.5)p.xz+=eating*t*t*vec2(.287,.194);
+      }else{
+       float curl=leap*.63;
+       if(branch==1.)curl=.74-.21*swing;
+       if(branch==2.)curl=.52+.14*swing;
+       if(branch==4.)curl=.81;
+       p.z+=curl*(t*.34-elbow*.16);
+       p.y+=curl*(.48*t+.12*elbow);
+      }
+     #else
+      // The hips rise before the hooves, followed by a brief tuck. Cats
+      // reach forwards at takeoff, then extend paws again on descent.
+      float spring=leap*(1.-.29*abs(action.w));
+      #if ANIMAL == 2 || ANIMAL == 6
+       float foldLeg=(fore?-.476:.53)+.167*action.w;
+       p.z+=leap*root.x*(t*foldLeg+(fore?.18:-.21)*elbow);
+       p.y+=spring*root.x*(.477*t+.12*elbow);
+      #elif ANIMAL == 7 || ANIMAL == 8
+       p.z+=spring*root.x*(.264*t-.144*elbow+.073*side);
+       p.y+=spring*root.x*(.316*t+.113*elbow);
+      #else
+       p.z+=spring*root.x*((fore?.23:-.28)*t+(fore?-.16:.183)*elbow);
+       p.y+=spring*root.x*(.43*t+.045*elbow);
+      #endif
      #endif
     }else if(joint.x<8.5){
      float idle=1.-motion;
@@ -496,25 +544,72 @@ export function animalMesh(kind,day,clock,distant=false){
      #elif ANIMAL == 6
       nod-=.127*idle*pow(max(0.,cos(time*.585)),4.);
       glance*=1.44;
+     #elif ANIMAL == 11
+      glance*=2.12;
+      if(joint.x==6.)nod-=.146*voice;
+      if(branch==1.)nod+=.27+.085*sin(grab);
+      if(branch==2.)nod+=.132+.068*sin(grab*.8);
+      if(branch==4.)glance+=.258*sin(time*1.91);
      #elif ANIMAL >= 3
       // Grazing and looking up alternate asynchronously within each herd.
       nod-=1.62*idle*(1.-voice)*smoothstep(.44,.992,sin(time*.603));
      #else
       nod-=.202*idle*pow(max(0.,cos(time*.62)),4.);
      #endif
+     if(eating>0.){
+      float browse;
+      #if ANIMAL == 0
+       browse=-.411+.038*bite;
+       if(joint.x==6.)browse-=.087+.069*bite;
+      #elif ANIMAL == 1
+       browse=-.061+.027*bite;
+       if(joint.x==7.){
+        float tip=smoothstep(.37,1.,clamp((2.73-position.y)/2.68,0.,1.));
+        p.y+=eating*tip*(.51+.36*bite);
+        p.z+=eating*tip*(.38+.18*bite);
+       }
+      #elif ANIMAL == 5
+       // Extend the neck, then tilt the short muzzle into the foliage.
+       browse=.102+.037*bite;
+       float tip=smoothstep(4.38,4.95,p.y);
+       float reach=eating*tip*(.37+.105*bite);
+       p.yz=turn(reach)*(p.yz-vec2(5.,-1.81))+vec2(5.,-1.81);
+       N.yz=turn(reach)*N.yz;p.y+=eating*tip*.061;
+      #elif ANIMAL == 7 || ANIMAL == 8
+       browse=-1.956+.158*bite;
+      #elif ANIMAL == 10
+       browse=-.315+.041*bite;
+      #elif ANIMAL == 11
+       browse=-.144+.091*bite;
+       if(joint.x==6.)browse-=.094+.086*bite;
+      #else
+       browse=-1.791+.069*bite;
+      #endif
+      #if ANIMAL != 5
+       if(action.y<0.)browse=.185+.051*bite;
+      #endif
+      nod=mix(nod,browse,eating);
+      glance*=1.-eating*.77;
+     }
      mat2 R=turn(nod);
      p.yz=R*(p.yz-root)+root;N.yz=R*N.yz;
      mat2 yaw=turn(glance);
      p.xz=yaw*(p.xz-vec2(0.,root.y))+vec2(0.,root.y);N.xz=yaw*N.xz;
     }else if(joint.x>10.5){
      float cover=smoothstep(-.18,.59,p.z);
-     float glide=(.12+.18*run)*motion+.38*voice;
+     float glide=(.12+.18*run)*motion+.38*voice+.84*leap;
      float lift=glide*cover*(.67+.33*sin(phase*2.));
      p.x+=lift*sign(p.x);
      p.y+=lift*(.26+.52*sin(phase*2.+cover*.7));
     }else{
      float f=smoothstep(.02,.98,length(p.yz-root));
      p.x+=f*sin(time*2.74+p.y*1.32)*.239;
+     #if ANIMAL == 11
+      // The coiled tail trails the hips and unwinds under a swinging body.
+      float curl=branch==2.?1.31:branch==1.?.71:.126*sin(time*1.42)+.29*leap;
+      p.yz=turn(f*curl)*(p.yz-root)+root;N.yz=turn(f*curl)*N.yz;
+      p.x+=f*.147*sin(time*1.86+f);
+     #endif
      p.y+=f*sin(time*1.73)*.047;
      #if ANIMAL == 2 || ANIMAL == 6
       p.x+=f*sin(time*1.334-p.z*1.982)*.288;
@@ -700,6 +795,15 @@ export function animalMesh(kind,day,clock,distant=false){
        float fold=(1.-smoothstep(.014,.234,wrinkle))*smoothstep(.165,.61,abs(pos.z));
        base*=1.+.26*grain+.219*fleck-.31*fold;
       }
+     #elif ANIMAL == 11
+      if(coat>14.5){
+       float speckle=noise(vec2(pos.y*164.+pos.z*63.,pos.x*42.+sin(8.3*pos.z)+fleck));
+       base*=1.+.19*grain+.16*fleck+.42*closeDetail*(speckle-.5);
+       if(part<.5){
+        float chest=1.-smoothstep(.479,.664,pos.y+grain*.051);
+        base=mix(base,vec3(.671,.448,.239),chest);
+       }
+      }else if(coat<0.)sheen=.39;
      #elif ANIMAL == 2 || ANIMAL == 3
       if(coat>.5){
        bool zebra=coat>4.5;

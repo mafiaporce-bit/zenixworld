@@ -45,6 +45,7 @@
   <button id="mapBtn"><canvas width="360" height="360" id="radar"></canvas><span><b id="district">Crane Harbor</b><small>World map　M</small></span></button>
   <div class="tools"><button hidden id="footAction" data-k="KeyJ" title="Jump or dive (J)">Jump</button><button hidden id="animalCall" aria-label="Hear an animal call" title="Hear an animal call (H)"><svg><use href="#soundI"/></svg></button><button id="switch" data-k="KeyX" title="Switch (X)"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4.1 14A12 12 0 0 1 25.7 9l2 3.2m0-8v8h-8M28 18A12 12 0 0 1 6.3 23l-2-3.2m0 8v-8h8"/></svg>Switch</button><button id="pauseBtn" aria-label="Pause"><svg><use href="#pauseI"/></svg></button></div>
  </div>
+ <div id="nearSeats" hidden><button id="bridgePick">🌉 Bridges</button><button id="seat0" hidden></button><button id="seat1" hidden></button><button id="seat2" hidden></button></div>
  <div id="countdown" hidden></div><div id="spots"></div><div id="waypoint" hidden></div>
  <div id="message" hidden></div>
  <div id="bottom"><div id="rig"><b id="ride">Scout drone</b><div id="info"></div></div><div id="water" hidden><svg viewBox="0 0 24 24"><path d="M2 10q2.5 4 5 0t5 0t5 0t5 0M2 16q2.5 4 5 0t5 0t5 0t5 0"/></svg><b id="depthLabel"></b></div><div id="clue"></div></div>
@@ -61,6 +62,9 @@
   <button id="truckMove" hidden data-k="KeyH" title="Transfer a container (H)">To truck</button>
   <button id="board" hidden data-k="KeyB" title="Take the truck up the ramp (B)">Board ship</button>
   <button id="cross" hidden data-k="KeyI" title="Sail to the other island (I)">To Sunbird</button>
+  <button class="nature" id="nature0" data-k="KeyI" hidden></button>
+  <button class="nature" id="nature1" data-k="KeyO" hidden></button>
+  <button class="nature" id="nature2" data-k="KeyU" hidden></button>
   <button id="do" data-k="Space"><svg id="liftIcon" hidden viewBox="0 0 38 38" aria-hidden="true"><rect x="3" y="21" width="32" height="14" rx="2"/><path d="M10 25v6m6-6v6m6-6v6m6-6v6"/><path class="direction" d="M19 15V3m-7 7 7-7 7 7"/></svg><span id="goIcon"></span><b id="go">Explore</b></button>
  </div>
 </div>
@@ -76,6 +80,17 @@
   <div id="safari" aria-label="Ride an animal"></div>
   <div class="grid" id="rides"></div>
  </section>
+ <section class="panel" id="safeBack" hidden>
+  <div class="shield">🛡️</div><h2>Game paused</h2>
+  <p id="safeNote">Your adventure is still here.</p>
+  <button class="primary dismiss">▶　Keep playing</button>
+  <button id="backMenu">Go to main menu</button>
+ </section>
+ <section class="panel" id="roads" hidden>
+  <header><h2>Drive a bridge</h2><button class="x dismiss" aria-label="Close"><svg><use href="#closeI"/></svg></button></header>
+  <p>Choose a crossing. Push up to drive. If you splash down, tap Back to road.</p>
+  <div id="bridgeList" class="grid"></div>
+ </section>
  <section class="panel" id="paused" hidden>
   <header><h2>Take a break</h2><button class="x dismiss" aria-label="Resume"><svg><use href="#closeI"/></svg></button></header>
   <p id="journal"></p><button class="primary dismiss">Keep playing</button>
@@ -88,6 +103,9 @@
    <div>🦛<p><b>Ride together</b>Choose Hippos to start on a hippo. Tap another animal’s icon to ride it. Switch lets you pick any animal. Tap the speaker or press H to hear your animal.</p></div>
    <div>🏗️<p><b>Take control</b>Tap a floating icon near a crane, boat or animal. Space chooses the highlighted action. Tap Drone or press V to fly again.</p></div>
    <div>🚤<p><b>Take the helm</b>Push up to go. Let go to coast. Pull back to slow down and reverse. Swipe sideways to steer.</p></div>
+   <div>🌴<p><b>Monkey Grove</b>Choose Switch → Monkey Grove to explore as Zenji, or Monkey for a ride. Tap a tree to climb, pick fruit or leaves, then swing to a nearby branch. A long leap lands you on the ground. Swipe to look around. Use I, O and U for the matching actions and Space to jump down.</p></div>
+   <div>🌱<p><b>Snacks and jumps</b>Tap grass to pull it or feed a grazing animal. Giraffes can reach leafy branches. Press J to jump on foot or with a jumping animal.</p></div>
+   <div>🌉<p><b>Island roads</b>Choose Bridges in Switch or while driving. Trucks can drop off a bridge or pier. Press R to return to the road. Use the nearby ride buttons to change seats. In the submarine, tap a whale or press N to ride it.</p></div>
    <div>🐋<p><b>Dive together</b>Tap a whale or its icon to ride underwater. Tap Surface, press J or swipe up to come up early. Tap Ashore or press L to walk along the beach. Use Ride whale (N) near the water to ride again. Dive again with J. Zenji and animal riders surface after 30 seconds.</p></div>
    <div>🚀<p><b>Fly to space</b>Choose Rocket or fly to Starfall Cay, board the rocket and press Launch. Press C to look down the rocket during flight. In orbit, steer with the stick or WASD.</p></div>
    <div>📦<p><b>Stack cargo</b>Use the stick to turn and reach. Swipe up or down to move the hook. Tap Lift, move to the outlined bay and tap Place. Stack here (K) adds one container to the highlighted pile, up to six high.</p></div>

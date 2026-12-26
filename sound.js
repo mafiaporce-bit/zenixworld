@@ -76,6 +76,7 @@ function loadScore(){
 // range, two vocal tract resonances, breath fraction and relative strength.
 // Build the clip on first use so a call works before any downloads finish.
 const fieldCalls={
+ Monkey:[[.025,.24,548,939,1290,2460,.1,.55],[.26,.24,783,411,1220,2380,.076,1],[.54,.18,614,537,1240,2120,.15,.84],[.74,.23,705,410,1220,2120,.09,.74]],
  Giraffe:[[.02,1.27,79,54,275,658,.13,.9],[1.09,.42,69,47,380,1310,.89,.39]],
  Jaguar:[[.03,.79,93,48,296,817,.53,1],[.65,.51,76,48,365,977,.65,.68]],
  Ostrich:[[.04,.55,83,58,172,360,.14,.67],[.66,.78,101,48,166,331,.17,1]],
@@ -276,6 +277,11 @@ function effect(name,level,rate=1,offset=0){
 }
 function cue(id,force=1){
  if(!fx||muted)return
+ if(id==='pick'||id==='leap'){
+  if(id==='pick'){burst(3100,1320,.18,.08);burst(1750,310,.1,.074,.08);burst(620,210,.08,.046,.12)}
+  else burst(490,1250,.24,.068)
+  return
+ }
  if(id==='soft'){
   burst(320,96,.38,.23*force);burst(921,280,.26,.09*force,.04);return
  }
