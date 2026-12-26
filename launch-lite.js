@@ -33,7 +33,7 @@ function buildMaps(){
   b.globalAlpha=.22+r()*.52;b.drawImage(steam,-l/2,-l*.19,l,l*.38);b.restore()
  }
 }
-export function launchLite(c,W,H,s){
+export function launchLite(c,W,H,s,crew){
  if(!steam)buildMaps()
  const u=s.mode==='rocket'?s.launch:0,t=s.t||0,power=ramp(u,2.26,3.09)
  const climb=max(0,u-3),rise=3.5*climb*climb+.49*climb**3
@@ -147,7 +147,8 @@ export function launchLite(c,W,H,s){
  rect(-2.94,-55,5.85,1.38,night)
  c.beginPath();c.moveTo(-2.89,-55);c.quadraticCurveTo(-3.27,-61,0,-64.7);c.quadraticCurveTo(3.16,-61,2.88,-55)
  c.fillStyle=grad(-3,-61,3,-61,'#d3dfe5','#ffffff','#52626e');c.fill()
- for(let i=-1;i<=1;i++)rect(i*1.78-.52,-60,1.03,1.43,night)
+ if(crew)crew(0,-58.24,4.41,3.08)
+ else for(let i=-1;i<=1;i++)rect(i*1.78-.52,-60,1.03,1.43,night)
  rect(-.91,-52,1.82,.86,red)
  c.save();c.rotate(PI*.5);c.fillStyle=night;c.font='bold italic 2.52px sans-serif';c.fillText('ZENIX',-50.04,.85,9.2);c.restore()
  for(let h of [-1,0,1])bell(1.71*h,0,h?1:1.14,power)

@@ -138,7 +138,36 @@ export function graphics(canvas,buildings,biome="neon"){
  const waterHerd=makeHippoWater(scene,day,ocean,low)
  const carpet=makeCarpet(scene,day,low),skylands=makeSkylands(scene,day,low)
  const orchard=makeCanopyArt(scene,day),bridges=makeBridges(scene,day),trucks=makeTrucks(scene,day),roads=makeRoads(scene,day)
- const dock=makeDock(scene,day),zenji=makeZenji(scene,day,drone.group),wings=makeWings(scene,day)
+ // Reuse both seated rigs for the little window in enclosed vehicles.
+ // The map and controls stay available even in first-person train view.
+ const crew=document.getElementById('crew'),cab=crew?.getContext('2d')
+ const cabin=new T.Scene(),lensCab=new T.PerspectiveCamera(30,168/116,.1,10)
+ const lamp=new T.DirectionalLight(0xffebd4,2.35)
+ lamp.position.set(1,.9,-1)
+ cabin.add(lamp,new T.HemisphereLight(0xd8f3ff,0xe6b99c,1.87))
+ cabin.background=new T.Color(day?0x468c9f:0x20497a)
+ lensCab.position.set(0,1.77,-1.74)
+ lensCab.lookAt(0,1.58,0)
+ let lastCab=-1
+ function showCabin(t){
+   if(!cab)return
+   const occupied=!!cabin.getObjectByName('Zenji')
+   if(crew.hidden===occupied)crew.hidden=!occupied
+   if(!occupied){lastCab=-1;return}
+   if(t>=lastCab&&t-lastCab<.18)return
+   lastCab=t
+   const w=canvas.width,h=canvas.height
+   const scale=min(1,w/crew.width,h/crew.height)
+   const cw=Math.floor(crew.width*scale),ch=Math.floor(crew.height*scale)
+   if(!cw||!ch)return
+   // Render into a corner before the main pass. No second WebGL context.
+   renderer.setScissorTest(true)
+   renderer.setViewport(0,0,cw,ch);renderer.setScissor(0,0,cw,ch)
+   renderer.render(cabin,lensCab)
+   cab.drawImage(canvas,0,h-ch,cw,ch,0,0,crew.width,crew.height)
+   renderer.setScissorTest(false);renderer.setViewport(0,0,w,h)
+ }
+ const dock=makeDock(scene,day),zenji=makeZenji(scene,day,drone.group,cabin),wings=makeWings(scene,day)
  const launch=makeLaunch(scene,day),birds=makeBirds(scene,day)
  const herds=makeHerds(scene,day),marine=makeMarine(scene,day)
  const space=makeSpace(scene,day),rides=makeRides(scene,day),creations=makeCreations(scene,day)
@@ -178,6 +207,7 @@ export function graphics(canvas,buildings,biome="neon"){
     const radius=31+portrait*13
     cam.position.set(x+sin(yaw+s.orbit)*radius,y+8,z+cos(yaw+s.orbit)*radius)
     aim.set(x,y+1.7,z);cam.fov=67;cam.lookAt(aim);cam.updateProjectionMatrix();cam.updateMatrixWorld()
+    zenji(t,cam,s);showCabin(t)
     space.tick(t,cam,s);fx.draw(space.orbital,cam,fast)
     return {x:0,y:0,behind:true}
    }
@@ -196,13 +226,13 @@ export function graphics(canvas,buildings,biome="neon"){
    const front=ease(showcase)
    const helm=mode==='boat'&&s.orbit&&v.helmSeat
    const freighter=mode==='boat'&&v.atlas
-   const q=sin(yaw),c=cos(yaw),a=yaw+(v?.truck===true?(s.area.includes('Bridge')?.16:.27):freighter?(s.orbit?2.48:.52):helm?(v.kind===4?1.24:v.kind===2?1.61:-1.56):showable?front*(player?2.77:mount?2.27:2.3):s.orbit),dq=sin(a),dc=cos(a)
+   const q=sin(yaw),c=cos(yaw),a=yaw+(v?.truck===true?(s.area.includes('Bridge')?.16:.27):freighter?(s.orbit?2.48:.52):helm?(v.kind===4?2.54:v.kind===2?2.31:-2.47):showable?player?front*2.77:mount?.54+front*1.58:.39+front*1.86:s.orbit),dq=sin(a),dc=cos(a)
    const cameraMode={whale:[17.5-(3.5-2.25*portrait)*front,6.5-front,.8+front*.7],zenji:[4.3,2.11,.95],sub:[12,3.3,1.1],dolphin:[7,2.38,.62],
     dragon:[26,8.5,2.2],jet:[29,9,2.3],eagle:[10.5,4.2,1.05]}
    if(mount){
     const h=v.seatY
     const target=v.kind===5?2.82*v.scale+.15:h*.59+.57+v.wet*.55
-    const zoom=1-.28*front
+    const zoom=1-.35*front
     cameraMode.animal=[max(3.77,v.back*zoom),h+.84+v.back*(.12-.16*front)+v.wet*.1,target+front*.17]
    }
    if(player&&front>0)reefTilt=0
@@ -211,7 +241,7 @@ export function graphics(canvas,buildings,biome="neon"){
    if(mode==='dolphin')cameraMode.dolphin=[6.9-2.59*front,2.7-1.29*front,.49]
    if(mode==='eagle')cameraMode.eagle=[8.6-4.5*front,3.7-2*front,.66]
    if(freighter)cameraMode.boat=[49+9*portrait,32+portrait*5,6.2]
-   if(helm)cameraMode.boat=[(v.kind===4?3.54:4.38)*v.scale,(v.kind===4?5.09:4.83)*v.scale,v.helmSeat[1]+.49*v.scale]
+   if(helm)cameraMode.boat=[(v.kind===4?3.82:4.38)*v.scale,(v.kind===4?3.28:4.42)*v.scale,v.helmSeat[1]+.49*v.scale]
    const follow=cameraMode[mode]||(v&&v.back?[v.back,v.raise,v.aim]:null)
    drone.group.visible=!under&&!helm&&!pad&&mode!=='carpet'&&v?.kind!=='train'
    drone.group.scale.setScalar(player?1:mode==='zenji'?.105:mode==='animal'?.164:mode==='ride'?.175:.39)
@@ -245,9 +275,9 @@ export function graphics(canvas,buildings,biome="neon"){
    }
    else if(mode==='carpet'){
     // Pitch about the rider. Leave a little of the turn ahead in view.
-    const angle=a-bank*(still?.04:.18)
+    const angle=a+(s.orbit?.14:-.15)-bank*(still?.04:.18)
     const q=sin(angle),c=cos(angle),rise=sin(pitch)*(s.orbit?-1:1)
-    const tilt=.373-.74*rise,span=5.16+portrait*1.63+fast*.63
+    const tilt=.405-.74*rise,span=(s.orbit?3.74:4.64)+portrait*1.02+fast*.43
     const back=cos(tilt)*span,dy=sin(tilt)*span
     let reach=1
     for(let i=1;i<=14;i++){
@@ -279,7 +309,7 @@ export function graphics(canvas,buildings,biome="neon"){
       raise=clamp(raise-back*s.look*.43,.6,back*1.2)
       if(mode==='zenji'){
        const close=.5-.5*cos(a-(s.facing??yaw))
-       back*=1-.435*close;raise*=1-.45*close;offset-=.25*close
+       back*=1-.435*close;raise*=1-.48*close;offset-=.37*close
       }else if(s.orbit&&!mount&&!freighter){back*=.77;raise*=.79}
       if(mode==='zenji'&&s.swimming){raise=max(1.45,raise);offset=1.14}
      }
@@ -290,8 +320,11 @@ export function graphics(canvas,buildings,biome="neon"){
      const tilt=(Math.atan2(raise,back)*(1-high)+1.415*high)*(1-reefTilt)+1.26*reefTilt
      back=radius*cos(tilt);raise=radius*sin(tilt)
     }
-    const cx=helm?x+c*v.helmSeat[0]+q*v.helmSeat[2]:x
-    const cz=helm?z-q*v.helmSeat[0]+c*v.helmSeat[2]:z
+    const center=mode==='zenji'&&!s.tree?.273:0
+    const heading=s.facing??yaw
+    const helmX=helm?v.helmSeat[0]-(v.kind===4?.87:.675)*v.scale:0
+    const cx=helm?x+c*helmX+q*v.helmSeat[2]:x-center*cos(heading)
+    const cz=helm?z-q*helmX+c*v.helmSeat[2]:z+center*sin(heading)
     const cy=y+(helm?(v.floatY??y)-y:0)
     // Retract the camera along its line of sight. Raising the far end after
     // a hit can move it through a ceiling, particularly under the Skyrail.
@@ -347,7 +380,7 @@ export function graphics(canvas,buildings,biome="neon"){
    city(t,cam,yaw)
    if(under){
      if(!submerged){
-      submerged=scene.children.filter(o=>!o.isLight&&!['Marine','Rider socket','Zenji'].includes(o.name)).map(o=>[o,o.visible])
+      submerged=scene.children.filter(o=>!o.isLight&&!['Marine','Rider socket','Zenji','Phoenix'].includes(o.name)).map(o=>[o,o.visible])
      }
      for(const [o] of submerged)o.visible=false
      if(mode==='animal')herds(t,cam,s)
@@ -365,6 +398,7 @@ export function graphics(canvas,buildings,biome="neon"){
      mirror.draw(cam,t,resolution)
    }
    waterHerd(t,cam,s)
+   showCabin(t)
    fx.draw(scene,cam,fast)
    // Keep touch targets anchored to their 3D objects. The HUD handles overlaps.
    for(const item of s.near){
@@ -398,6 +432,8 @@ export function graphics(canvas,buildings,biome="neon"){
  }
  function dispose(){
    space.dispose();mirror.dispose();field.dispose()
+   if(crew)crew.hidden=true
+   scene.add(cabin)
    const discard=new Set()
    scene.traverse(o=>{
     if(o.geometry)discard.add(o.geometry)

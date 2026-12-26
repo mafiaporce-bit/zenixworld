@@ -1,16 +1,19 @@
+import {makeCompanion} from './companion.js'
+import {dressClog} from './clogs.js'
 import {skeleton,surfaces} from './zenjiArt.js'
 import {animalSeat} from './herds.js'
 import * as T from './three.js'
 
 // Local model units are centimetres, with the origin between the shoe soles.
 // Poses use the same sculpt and rig for walking, flying, climbing and riding.
-export function makeZenji(scene,day,craft){
+export function makeZenji(scene,day,craft,cabin){
  const {sin,cos,PI,sqrt,exp,abs,min,max,pow}=Math, tau=PI*2
  const sat=x=>max(0,min(1,x)),soft=x=>sat(x)*sat(x)*(3-2*sat(x))
  const V=(x,y,z)=>new T.Vector3(x,y,z),col=n=>new T.Color(n)
  const material=new T.MeshStandardMaterial({roughness:.74,vertexColors:true,side:T.DoubleSide})
  const root=new T.Group()
  scene.add(root);root.name='Zenji';root.visible=false;root.scale.setScalar(.01)
+ const brother=makeCompanion(scene,day,root)
  function group(parent,x=0,y=0,z=0){
   const g=new T.Group();parent.add(g);g.position.set(x,y,z);return g
  }
@@ -132,6 +135,8 @@ export function makeZenji(scene,day,craft){
     }
   }
   for(const [part,{p,c,i,f,flex}] of catalog){
+   // Faces −Z. From the front, the loader is on screen left (+X).
+   if(part.name.startsWith('Ankle.'))dressClog({p,c,i,f},part===limbs[1].ankle)
    const geo=new T.BufferGeometry()
    const attribute=(key,values,n=3)=>geo.setAttribute(key,new T.Float32BufferAttribute(values,n))
    attribute('position',p);attribute('color',c);attribute('finish',f,1)
@@ -246,6 +251,12 @@ export function makeZenji(scene,day,craft){
   oval(saddle,stitch,16*h,21,-23,2.37,2.39,2.37)
   strand(saddle,edge,[[h*8,21.56,-25],[h*12,21.31,-24],[h*15,21,-23]],2.04,2.04)
  }
+ // Extend the blanket and contour the second seat towards the withers.
+ const pillion=group(saddle)
+ oval(pillion,edge,0,2,-42,20,4,26)
+ oval(pillion,leather,0,5.8,-42,19,4.8,24)
+ strand(pillion,stitch,[[-17,7,-47],[-13,7,-59],[0,7,-64],[13,7,-59],[17,7,-47]],.95,.95,28)
+ strand(pillion,leather,[[-13,6,-58],[-15,18,-63],[0,21,-68],[15,18,-63],[13,6,-58]],1.67,1.67,24,10)
  const life=group(torso)
  for(let h of [-1,1]){
   oval(life,0xe57622,h*10,20,1,6.5,16,10.7,h*.11)
@@ -310,7 +321,7 @@ export function makeZenji(scene,day,craft){
   if(anchor.parent!==scene)scene.add(anchor)
   if(root.parent!==anchor)anchor.add(root)
   anchor.position.set(s.x,s.y,s.z);anchor.rotation.set(pitch,s.yaw,bank,'YXZ')
-  root.position.set(0,0,.12);root.rotation.set(0,0,0);root.scale.setScalar(.0157)
+  root.position.set(.322,0,.412);root.rotation.set(0,0,0);root.scale.setScalar(.0157)
   shadow.visible=spray.visible=saddle.visible=life.visible=false
   body.position.set(0,8.11+.15*wind,0)
   const lean=-.082-.214*pace-.17*pitch+.016*breath
@@ -334,7 +345,7 @@ export function makeZenji(scene,day,craft){
   }
   flex()
  }
- function mount(t,s){
+ function mount(t,s,inside=false){
   if(s.mode==='carpet')return flySilk(t,s)
   const v=s.vehicle,m=s.mode
   const helm=m==='boat',pilot=m==='drone'||helm,whale=m==='whale',surf=whale||m==='dolphin',fly=m==='eagle'||m==='dragon'
@@ -346,10 +357,10 @@ export function makeZenji(scene,day,craft){
     anchor.position.x+=v.x;anchor.position.y+=v.floatY??v.y;anchor.position.z+=v.z
     anchor.quaternion.copy(frame.quaternion);k=1.7*v.scale
   }else if(pilot){
-    parent=craft
+    parent=inside?cabin:craft
     anchor.position.set(0,.92,.105)
     anchor.rotation.set(0,0,0)
-    k=1.85
+    k=1.61
   }else if(m==='animal'){
     const seat=animalSeat(v,t)
     frame.rotation.set(seat.pitch,s.yaw,seat.roll,'YXZ')
@@ -381,6 +392,10 @@ export function makeZenji(scene,day,craft){
   if(root.parent!==anchor)anchor.add(root)
   root.position.set(0,0,0);root.rotation.set(0,0,0)
   if(m==='animal'&&v.kind===0)k=min(k,1.203*v.scale)
+  // Split the two riders across the original saddle centre.
+  if(m==='animal'||fly)root.position.z=k*.225
+  else if(surf)root.position.z=k*(whale?.245:.21)
+  else if(m==='drone')root.position.set(.261,0,.038)
   root.scale.setScalar(k*.01)
   const hippo=m==='animal'&&v.kind===0
   pad.visible=!hippo;contour.visible=hippo
@@ -389,7 +404,10 @@ export function makeZenji(scene,day,craft){
   const bob=sin(phase*2-.5)*motion
   const breath=sin(t*2.51),look=sin(t*1.27+.65)
   const w=m==='animal'?(v.kind===8?.728:v.kind===7?.91:v.kind===10?1.23:1):1
-  saddle.scale.set(w,1,w<.75?.82:1)
+  saddle.scale.set(w,1,1)
+  pad.scale.z=contour.scale.z=1.66
+  pad.position.z=contour.position.z=-19.7
+  pillion.scale.z=m==='animal'?(v.kind<2||v.kind===10?1.12:v.kind===8||v.kind===11?.87:1):1
   shadow.visible=spray.visible=false;saddle.visible=!pilot&&!surf;life.visible=surf||helm
   body.position.set(.72*motion*cos(phase),pilot?helm?1.22:2.5:surf?6:14+.76*bob,helm?(v.kind===4?-8.1:-2.3):0)
   const lean=pilot?helm?-.16:-.094:whale?-.29:surf?-.67:fly?-.22:hippo?-.098+.055*(v.wet||0):-.132
@@ -521,14 +539,30 @@ export function makeZenji(scene,day,craft){
    aim(ankle,1.01,-side*.23,-.25*side,bend)
   }
  }
+ const seated={mode:'drone',portrait:false,bank:0,pitch:0,speed:0}
  return function pose(t,cam,s){
   const riding=s.mode==='boat'&&!!s.vehicle?.helmSeat||['animal','drone','dragon','dolphin','eagle','whale','carpet'].includes(s.mode)
   root.visible=s.mode==='zenji'||riding
   const dt=min(.08,max(0,t-previous));previous=t
-  if(!root.visible)return
   body.rotation.set(0,0,0)
   groundContact.visible=false
-  if(riding){mount(t,s);return}
+  if(!root.visible){
+   if(!cabin){brother.hide();return}
+   root.visible=true
+   seated.speed=s.speed||0
+   seated.bank=s.bank||0
+   seated.pitch=s.pitch||0
+   mount(t,seated,true)
+   brother.ride(t,seated)
+   return
+  }
+  if(riding){
+   mount(t,s)
+   if(root.visible)brother.ride(t,s)
+   else brother.hide()
+   return
+  }
+  brother.onFoot(t,s)
   if(root.parent!==scene)scene.add(root)
   root.scale.setScalar(.01);saddle.visible=life.visible=false
   root.position.set(s.x,s.y,s.z);root.rotation.set(0,s.facing??s.yaw,0)

@@ -330,7 +330,6 @@ export function flyingRug(c,s,W,H,rider){
   }
  }
  c.drawImage(canvas,-181,-174)
- c.beginPath();c.ellipse(1,2,37,13,0,0,turn);c.fillStyle='#180a287d';c.fill()
  rider(front,bank,pitch,pace)
  c.restore()
 }

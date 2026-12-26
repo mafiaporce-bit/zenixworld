@@ -12,7 +12,7 @@ function poly(c,col,...points){
 function disc(c,x,y,rx,ry,col){
  c.fillStyle=col;c.beginPath();c.ellipse(x,y,rx,ry,0,0,2*PI);c.fill()
 }
-export function cargoTruckLite(c,v,t,angle=0,pitch=1){
+export function cargoTruckLite(c,v,t,angle=0,pitch=1,crew){
  const q=sin(angle),w=cos(angle),h=Math.sqrt(max(0,1-pitch*pitch))
  const p=(x,y,z)=>[x*w-z*q,(x*q+z*w)*pitch-y*h]
  const box=(x,y,z,W,H,D,col)=>{
@@ -44,6 +44,15 @@ export function cargoTruckLite(c,v,t,angle=0,pitch=1){
  function cab(){
   box(0,1.16,-3.62,2.67,1,2.78,paint)
   box(0,2.16,-3.62,2.64,1.2,2.68,'#215172')
+  if(crew){
+   // Fit between the cab pillars, on the nearer face of the glass.
+   const end=abs(w)>=abs(q),s=end?Math.sign(w):Math.sign(q)
+   const [x,y]=end?p(0,2.76,-3.62+s*1.34):p(1.32*s,2.76,-3.62)
+   c.save();c.translate(x,y)
+   c.transform(1,pitch*(end?q/w:-w/q),0,1,0,0)
+   crew(0,0,1.99*max(abs(w),abs(q)),1.1*h,w<=0)
+   c.restore()
+  }
   box(0,3.36,-3.54,2.62,.44,2.47,paint)
   box(0,3.8,-3.41,1.93,.11,1.35,accent)
   for(const k of [-1,1]){

@@ -28,7 +28,7 @@ for(let start=0;start<loop;start+=100){
  blocks.push({...p,steps})
 }
 const arch=[[-3.6,-.4],[-3.6,3.5],[-3.1,4.9],[-1.8,6],[0,6.35],[1.8,6],[3.1,4.9],[3.6,3.5],[3.6,-.4]]
-export function drawRail(c,s,project,W,H,scene,view,eye){
+export function drawRail(c,s,project,W,H,scene,view,eye,crew){
  const v=s.rides?.find(v=>v.kind==='train')
  if(!v||s.underwater)return
  function frame(p){
@@ -263,6 +263,10 @@ export function drawRail(c,s,project,W,H,scene,view,eye){
    band(1.44,1.68,3.47,'#102638',1.22)
    band(1.35,2.34,3.23,'#23607e',1.18)
    band(1.33,2.22,2.32,'#4b8caa')
+   if(view&&crew){
+    const q=nose(0,2.64),span=Math.abs(nose(1,2.64).x-nose(-1,2.64).x)
+    if(q.d>1&&span>q.k*1.21)crew(q.x,q.y,span*.8,q.k*.99,front===v.direction)
+   }
    band(.5,1.17,1.59,'#142731')
    if(u.d<29){
     const q=nose(0,1.4)

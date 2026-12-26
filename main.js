@@ -129,6 +129,7 @@ function replaceCanvas(){
  const n=canvas.cloneNode(false);canvas.replaceWith(n);canvas=n
 }
 async function fallback(){
+ show('crew',false)
  registerTrees([]);replaceCanvas()
  engine=(await import('./cpu.js')).software(canvas,buildings,biome);built=biome
 }
@@ -177,7 +178,7 @@ function launch(which){
  if(which==='whale')garden()
  if(which==='boat')game.take('boat',s.boats[0])
  if(which==='trucking')game.chooseTruck('flatbed')
- if(which==='sunbird')game.take('crane',s.cranes[3])
+ if(which==='elephant')game.chooseAnimal(1)
  if(which==='river')walkRiver()
  if(which==='crane')game.take('crane',s.cranes[1])
 }
@@ -185,7 +186,7 @@ function walkRiver(){
  game.jump({...ports[16],y:7})
  game.take('zenji')
 }
-for(const name of ['trucking','river','sunbird'])$(name).onclick=()=>start(name)
+for(const name of ['trucking','river','elephant'])$(name).onclick=()=>start(name)
 function garden(){
  game.take('whale',{id:'garden',x:1232,z:280,yaw:0,name:'Whale'})
 }
@@ -265,7 +266,7 @@ function activities(){
   return ()=>{game.take(kind,obj)}
  }
 
- tile('rides','Zenji','👦🏻',()=>{
+ tile('rides','Zenji & Phoenix','👦🏻',()=>{
   if(s.mode==='drone'&&s.area==='Crane Harbor'&&s.z>410)game.jump({x:1285,y:10,z:397,yaw:0})
   game.take('zenji')
  })
@@ -446,7 +447,13 @@ function draw(){
  const markPoint=engine.render(s,frameTime)
  mark()
  const train=s.vehicle?.kind==='train'
- if(!train||s.vehicle.destination==null)set('ride',nameOf(s))
+ if(!train||s.vehicle.destination==null)set('ride',s.mode==='zenji'?'Zenji & Phoenix':nameOf(s))
+ const pair=!s.tree&&(s.mode==='boat'&&!!s.vehicle?.helmSeat||s.mode==='drone'&&!s.pin||['zenji','carpet','animal','whale','dolphin','eagle','dragon'].includes(s.mode))
+ show('pairView',pair)
+ if(pair){
+  const facing=s.mode==='zenji'?Math.cos(s.yaw+s.orbit-(s.facing??s.yaw))<-.82:s.orbit||s.portrait
+  set('viewLabel',facing?'Follow':'See us')
+ }
  $('hud').classList.toggle('byRail',train)
  show('trainView',train)
  const platform=train&&!s.vehicle.speed&&s.vehicle.destination==null&&stationAt(trainCenter(s.vehicle))
