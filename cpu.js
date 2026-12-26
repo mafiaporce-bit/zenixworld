@@ -9,11 +9,13 @@ import {target,stackLimit,aboard} from './dock.js'
 import {terminals,roadY,rampZ} from './freightRoad.js'
 import {truckStops} from './trucks.js'
 import {cargoTruckLite,truckStopLite} from './truckLite.js'
+import {prepareCanopy} from './cloudLite.js'
 import {obstacle,registerTrees} from './field.js'
 import {sea,ground as landHeight,mainCoast,tidalCoast,mainlandHeight,islandCoast,islandHeight,eastShore,islands} from './geography.js'
 // Canvas flight mode for systems with WebGL disabled. Camera-space near clipping,
 // perspective texture strips and back-to-front submission of visible city blocks.
 export function software(canvas,buildings,biome='neon') {
+  prepareCanopy()
   const ruins=biome==='ruins',still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
   const c=canvas.getContext('2d',{alpha:false})
   const {sin,cos,abs,min,max,PI}=Math, cyan='#67f8ff',red='#ff1748',white='#edf7ff',navy='#081028'

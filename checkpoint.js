@@ -216,6 +216,8 @@ export function restoreProgress(game){
   game.resetInput()
   for(const [object,patch] of updates)Object.assign(object,patch)
   Object.assign(s,world)
+  // A pre-upgrade save could now be in a newly sculpted ledge.
+  if(s.x>280&&s.x<2500&&s.z< -1250&&s.z> -3600&&['carpet','drone','jet','dragon','eagle'].includes(s.mode))game.clearLanding()
   carryTruck(ship)
   // A swing interrupted by navigation resumes at the safe landing. A seated
   // rider returns to the real branch if it still exists in this world.

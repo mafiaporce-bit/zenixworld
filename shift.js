@@ -551,5 +551,5 @@ export function makeShift(cue=()=>{}){
   find()
   s.travel+=hypot(x-s.x,z-s.z)
  }
- return {s,keys,stick,look,pan,resetInput,key,jump,update,start,take,flyCarpet,chooseAnimal,chooseTruck,driveBridge,jumpReady,canopy,tell,interact,actionLabel,harbor}
+ return {s,keys,stick,look,pan,resetInput,key,jump,update,clearLanding,start,take,flyCarpet,chooseAnimal,chooseTruck,driveBridge,jumpReady,canopy,tell,interact,actionLabel,harbor}
 }

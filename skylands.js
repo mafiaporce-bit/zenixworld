@@ -1,14 +1,18 @@
+import {terraces} from './terraces.js'
 // Sky Gardens, the strait between The Needles and Beacon Ridge.
 // Angles, profiles and rock strata are shared by the flight and rendering paths.
 const {sin,cos,PI,hypot,min,max,abs,floor,ceil,atan2}=Math
 export const skyStart={name:'Sky Gardens',icon:'🏞️',x:1450,y:348,z:-1690,yaw:0}
 export const skyIslands=[]
+export const skyBands=[0,.017,.046,.079,.121,.156,.204,.246,.28,.316,.348,.385,.413,.46,.497,.53,.56,.59,.616,.649,.68,.713,.746,.77,.79,.815,.837,.85,.86,.872,.887,.905,.932,.958,.975,.989,1]
+let cursor=0
 const stone=(east,north,rx,rz,top,bottom,fall=null)=>{
  const n=skyIslands.length,seed=1.13+n*13.732,grounded=bottom===null
  if(grounded)bottom=-6.4
  const span=min(rx,rz),y=(bottom+top)/2
  skyIslands.push({x:skyStart.x+east,z:skyStart.z-north,y,rx,rz,top,bottom,fall,seed,grounded,
-  sides:span>45?84:span>24?60:span>10?40:22,span,index:n})
+  offset:cursor,sides:span>45?84:span>24?60:span>10?40:22,span,index:n})
+ cursor+=4*skyIslands[n].sides*skyBands.length
 }
 // The approach: fly north between the twin falls.
 stone(-105,353,71,76,425,209,.53)
@@ -55,39 +59,17 @@ stone(28,891,27,33,219,126)
 stone(69,188,9,10,314,293)
 stone(-144,269,10,13,387,368)
 export function inGardens(x,z){return ((x-1450)/1090)**2+((z+2300)/1210)**2<1}
-export const skyBands=[0,.017,.046,.079,.121,.156,.204,.246,.28,.316,.348,.385,.413,.46,.497,.53,.56,.59,.616,.649,.68,.713,.746,.77,.79,.815,.837,.85,.86,.872,.887,.905,.932,.958,.975,.989,1]
-const smooth=n=>n<=0?0:n>=1?1:n*n*(3-2*n)
-// Deep vertical fractures form lobes persistent over the cliff height;
-// changes in local hardness allow shelves to jut out from softer beds.
+// Sample the Blender mesh for the software renderer, including its ledges.
 export function skyPoint(b,a,v){
- const {seed:k,top,bottom,rx,rz,grounded:g}=b
- const h=top-bottom,u=min(1,(g?max(.079,v):v)/.86),f=max(0,(v-.86)/.14),w=1-f
- const q=a+.073*sin(6*u+k)+.018*sin(11*u),c=sin(9*u-k)
- const ridge=.118*sin(3*a+k)+.092*cos(5*a-2*k)+.063*sin(8*a-k)+.042*cos(11*q+k)+
-     .071*abs(sin(7*q-1.47*k))+.035*cos(22*q+k)+.022*sin(31*q+2*k)
- const bed=.033*sin(2*k+17*u)+.035*cos(9*u+k)+.021*cos(38*u-k)+.012*sin(68*u+k)
- let width
- if(g)width=.715+.46*(1-u)**3+.086*c+.13*u+.088*cos(k+2*u)+bed
- else {
-  const toe=smooth(u*2.56)
-  width=(.23+.29*toe+.51*u+.1*sin(k+u*4)+bed)*min(1,Math.pow(u*4.9,.56))
- }
- width*=1+ridge+.084*sin(5*u+a+k)+.083*cos(2*a-4*u-k)
- width*=w
- // Each steep landform has its own small sandbank cut into the foot.
- if(g&&v<.079)width+=(1-v/.079)*min(.36,12/b.span)*(.89+.22*cos(k+6*a)+.21*sin(k+3*a))
- const x=b.x+cos(a)*width*rx,z=b.z+sin(a)*width*rz
- const rim=.92+.029*sin(3*a-2*k)+.025*cos(6*a+k)+.012*sin(13*a-k)
- const side=u+(.017*sin(PI*u)*sin(a*4+k+7*u)+.019*sin(2*PI*u)*cos(7*a-3*u+k))*(g?smooth((u-.09)*8):1)
- const rise=1-w**1.5*(1+.46*f*sin(8*f+4*a+k))
- let y=bottom+h*(v<.86?rim*side:rim+(1-rim)*rise)
- if(g&&v<.86){
-  const shore=-3.92+.3*cos(k+7*a)+.11*sin(k+16*a)
-  if(v<.017)y=bottom+(shore-bottom)*v/.017
-  else if(v<.079)y=shore+(v-.017)/.062*1.74
-  else y=-2.18+(rim*h+bottom+2.18)*(side-.079/.86)/(1-.079/.86)
- }
- return {x,y,z}
+ const {xs,ys,zs,n,step}=skyProfile(b)
+ const t=(a/step%n+n)%n,i=floor(t),u=t-i
+ let j=0
+ while(j<skyBands.length-2&&skyBands[j+1]<v)j++
+ const h=min(1,max(0,(v-skyBands[j])/(skyBands[j+1]-skyBands[j])))
+ const k=n*j+i,p=n*j+(i+1)%n
+ const sample=g=>u+h<1?g[k]*(1-u-h)+g[p]*u+g[k+n]*h:
+     g[p]*(1-h)+g[k+n]*(1-u)+g[p+n]*(u+h-1)
+ return {x:sample(xs),y:sample(ys),z:sample(zs)}
 }
 
 // Smaller limestone stacks punctuate the shallow entrance. The slot between
@@ -116,14 +98,16 @@ export function skyProfile(b){
  if(profiles.has(b))return profiles.get(b)
  const n=b.sides,step=turn/n,count=n*skyBands.length
  const xs=new Float32Array(count),ys=new Float32Array(count),zs=new Float32Array(count),rs=new Float32Array(count)
- const id=[]
+ const id=[],bake=new Uint8Array(count)
  let bound=0
  for(let i=0;i<n;i++){
   const a=i*step,s=sin(a),c=cos(a)
   for(let j=0;j<skyBands.length;j++){
-   const k=i+j*n,v=skyBands[j],p=skyPoint(b,a,v)
-   xs[k]=p.x;ys[k]=p.y;zs[k]=p.z
-   const r=(p.x-b.x)*c/b.rx+(p.z-b.z)*s/b.rz
+   const k=i+j*n,o=b.offset+k*4,m=terraces.charCodeAt(o+1)
+   const r=(terraces.charCodeAt(o)+256*(m&15))*(2.4/4095)
+   xs[k]=b.x+c*b.rx*r;zs[k]=b.z+s*b.rz*r
+   ys[k]=b.bottom+((m>>4)+16*terraces.charCodeAt(o+2))*((b.top-b.bottom)/4095)
+   bake[k]=terraces.charCodeAt(o+3)
    rs[k]=r;bound=max(bound,r)
    if(j){
     const h=(i+1)%n+j*n
@@ -131,7 +115,7 @@ export function skyProfile(b){
    }
   }
  }
- const result={xs,ys,zs,rs,id:new Uint16Array(id),step,n,bound}
+ const result={xs,ys,zs,rs,bake,id:new Uint16Array(id),step,n,bound}
  profiles.set(b,result)
  return result
 }

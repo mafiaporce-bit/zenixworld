@@ -1,3 +1,4 @@
+import {lagoonAtlas} from './lagoonAtlas.js'
 import {gardens} from './pod.js'
 import {wildlifeShadow} from './shadows.js'
 import {waveTexture,swellGLSL} from './spectrum.js'
@@ -291,6 +292,7 @@ function water(uniforms,day,webgl2){
   fragmentShader:base+wildlifeShadow+`
    uniform highp sampler2D depthMap;
    uniform sampler2D mirrorMap;
+   uniform sampler2D groveWater;
    uniform vec3 wading;
    uniform float mirrorAmount;
    varying vec4 reflected;
@@ -303,6 +305,10 @@ function water(uniforms,day,webgl2){
     v/=d;
     float t=clock;
     float beach=texture2D(depthMap,chartUV(p)).r*255.-212.;
+    vec2 lagoonUV=(vec2(p.x,-p.y)-vec2(426.,1250.))/2048.;
+    vec2 strand=texture2D(groveWater,lagoonUV).rg;
+    vec2 fade=smoothstep(vec2(0.),vec2(.045),min(lagoonUV,1.-lagoonUV));
+    strand*=fade.x*fade.y;
     float reach=riverReach(p,beach);
     float surge=smoothstep(-33.,-2.,beach);
     float roll=1.-smoothstep(110.,950.,d);
@@ -438,6 +444,12 @@ function water(uniforms,day,webgl2){
      #endif
      col=mix(col,shoreColor,film);
     }
+    // The limestone is a separate shore. Keep its foam band narrow even
+    // where a high cliff meets the sea, without affecting other beaches.
+    float washLine=strand.g+.06*(seaC.b-.5)+.043*sin(t*1.73+strand.g*18.+2.*bank);
+    float foamLine=smoothstep(.021,.36,washLine)*(1.-smoothstep(.58,.9,washLine));
+    froth+=foamLine*clamp(.38+1.31*(laceTex.b-.4)+.63*seaC.b,.0,.91);
+    col=mix(col,shelf,smoothstep(.01,.58,strand.g)*.45);
     float caps=smoothstep(.142,.243,swell.z+.13*(seaA.r-.5))*smoothstep(.2,.95,seaB.b+.45*seaD.b);
     vec3 pool=mix(reef,shelf,.74+.19*clear);
     pool=mix(pool,sand,.11*bank+.048*caustic);
@@ -447,6 +459,9 @@ function water(uniforms,day,webgl2){
     float parted=wading.x*(1.-smoothstep(.56,4.,radius));
     froth*=(1.-reach)*(1.-.85*parted);
     col=mix(col,foam,clamp(froth+.62*caps+.07*wash*seaD.b+.36*max(0.,wake),.0,.98));
+    #if DAY
+     col*=mix(vec3(1.),vec3(.33,.49,.58),strand.r);
+    #endif
     float silhouette=occlusion(wp+vec3(slosh.x,.03,slosh.y),.001);
     col*=shade(wp)*mix(vec3(1.),vec3(.53,.64,.72),silhouette);
     // Only reveal solid geometry where a submerged shelf actually exists.
@@ -473,7 +488,7 @@ export function makeSeascape(scene,day,webgl2=true){
  const uniforms={wading:{value:new T.Vector3(0,0,1)},sunPower:{value:0},sunMatrix:{value:new T.Matrix4()},shadeMap:{value:null},ripples:{value:waveTexture()},noiseMap:{value:texture()},depthMap:{value:bathymetry(webgl2)},clock:{value:0},
   haze:{value:.00064},air:{value:new T.Color(day?0xa6bbca:0x343670)},craft:{value:new T.Vector3()}}
  const land=terrain(uniforms,day),meshes=[null,...islands].map(b=>landMesh(b,land))
- const surface=water({...uniforms,mirrorVP:{value:new T.Matrix4()},mirrorMap:{value:null},mirrorAmount:{value:0}},day,webgl2)
+ const surface=water({...uniforms,groveWater:{value:lagoonAtlas(T)},mirrorVP:{value:new T.Matrix4()},mirrorMap:{value:null},mirrorAmount:{value:0}},day,webgl2)
  scene.add(...meshes,surface)
  const update=(t,cam,s)=>{
    uniforms.clock.value=t%12000;uniforms.haze.value=scene.fog.density

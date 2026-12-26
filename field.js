@@ -27,6 +27,28 @@ function stem(grid,x,z,y,X,Z,Y,r){
  const u=(X-x)*.5,v=(Z-z)*.5
  insert(grid,{type:'tree',x:x+u,z:z+v,w:abs(u),d:abs(v),lo:y,hi:Y,r,u,v})
 }
+// Project the authored tree stems and canopy centres into the flight index.
+// Soft shrubs, lianas and outer leaf tips can brush past the player.
+const jungle=new Map()
+export function registerSkyTrees(forest){
+ if(jungle.size)return
+ for(const {list} of forest)for(const t of list){
+  const {x,y,z,sx,sy,sz,u,v,key}=t
+  if(key==='palm'){
+   let X=x,Z=z,Y=y-1.47*sy
+   for(let j=1;j<=3;j++){
+    const f=j/3,d=3.72*f+.94*sin(PI*f)
+    const U=x+u*d*sx+v*.76*f*sz,V=z+v*d*sx-u*.76*f*sz,H=y+(-1.47+12.37*f)*sy
+    stem(jungle,X,Z,Y,U,V,H,.28*sx)
+    X=U;Z=V;Y=H
+   }
+   insert(jungle,circle('leaves',X,Z,2.39*sx,Y-1.6*sy,Y+1.2*sy))
+  }else if(key==='kapok'||key==='raintree'){
+   insert(jungle,circle('tree',x,z,.37*sx,y-.8*sy,y+6.2*sy))
+   insert(jungle,circle('leaves',x,z,3.25*sx,y+5.5*sy,y+10.74*sy))
+  }
+ }
+}
 function plant(grid,t){
  const {x,y,z,s,a=0,tint=0,tall=1,kind,bush}=t,h=s*tall
  if(kind===2){
@@ -179,7 +201,7 @@ function check(list,x,z,lo,hi,r,soft){
 // runs per substep for the player and each active member of the herd.
 export function obstacle(x,z,lo,hi,r,soft=false){
  const k=id(cell(x),cell(z))
- let o=skyHit(x,z,lo,hi,r)||bridgeHit(x,z,lo,hi,r)||check(built.get(k),x,z,lo,hi,r,soft)||check(urban.get(k),x,z,lo,hi,r,soft)||check(kits.get(k),x,z,lo,hi,r,soft)
+ let o=skyHit(x,z,lo,hi,r)||check(jungle.get(k),x,z,lo,hi,r,soft)||bridgeHit(x,z,lo,hi,r)||check(built.get(k),x,z,lo,hi,r,soft)||check(urban.get(k),x,z,lo,hi,r,soft)||check(kits.get(k),x,z,lo,hi,r,soft)
  if(o||max(abs(x),abs(z))<832)return o
  // A secondary tree can sprout 11 m beyond its parent parcel.
  const m=r+28

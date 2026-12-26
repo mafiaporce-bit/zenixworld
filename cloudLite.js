@@ -1,18 +1,37 @@
 // The same cliff sections as the flight model, projected into the coastal
 // renderer's depth surface. A summit can cross the horizon, shade a shore
 // or leave room below for the rider to fly through.
-import {skyIslands,skyBands,skyPoint} from './skylands.js'
+import {jungleLayout} from './groveLayout.js'
+import {registerSkyTrees} from './field.js'
+import {skyIslands,skyBands,skyPoint,skyProfile} from './skylands.js'
 import {carpetCanvas} from './carpetArt.js'
 const {min,max,cos,sin,PI,abs,ceil,floor,hypot,sqrt}=Math
 const sat=x=>min(1,max(0,x)),mix=(a,b,f)=>a+(b-a)*f,turn=2*PI
 const rocks=new WeakMap()
 const coin=n=>{const v=sin(n*56.76)*1361.2134;return v-floor(v)}
+const groves=new WeakMap()
+export function prepareCanopy(){
+ if(groves.has(skyIslands[0]))return
+ const forest=jungleLayout()
+ registerSkyTrees(forest)
+ for(const {b,list} of forest){
+  const m=[]
+  for(const p of list){
+   if(p.key==='kapok'||p.key==='raintree'||p.key==='palm'||p.key==='shrub'){
+    const palm=p.key==='palm',shrub=p.key==='shrub'
+    m.push({x:p.x+(palm?3.7*p.u*p.sx:0),y:p.y+(palm?10.7:shrub?1.9:8.4)*p.sy,z:p.z+(palm?3.7*p.v*p.sx:0),
+     size:p.sx*(shrub?3.3:palm?3.9:6.1),shade:p.green*(shrub?.78:1.10)})
+   }
+  }
+  groves.set(b,m)
+ }
+}
 function model(b,lod){
  if(!rocks.has(b))rocks.set(b,[])
  const levels=rocks.get(b)
  if(levels[lod])return levels[lod]
  const stride=[1,2,4,7][lod],n=b.sides
- const verts=[],faces=[],sprays=[],vines=[]
+ const verts=[],faces=[],sprays=[],vines=[],baked=skyProfile(b).bake
  const rings=[...skyBands.keys()].filter(j=>j%stride===0||j===3||skyBands[j]===.86||j===skyBands.length-1)
  const sides=min(n,max(9,Math.round(n/stride)))
  const points=[]
@@ -28,7 +47,8 @@ function model(b,lod){
    const nx=uy*dz-uz*dy,ny=uz*dx-ux*dz,nz=ux*dy-uy*dx
    const d=max(.00001,hypot(nx,ny,nz))
    const breakage=sin(i*4.73+b.seed*.17+.41*sin(v*16))+sin(i*2.41+b.seed)*.61
-   const light=sat(.4+.54*(nx*.7+ny*.71-nz*.24)/d+.087*breakage+.04*sin(6.7*i+j*.69))
+   const dose=baked[j*n+floor(i)]
+   const light=sat(.34+.30*(nx*.7+ny*.71-nz*.24)/d+.088*breakage+.04*sin(6.7*i+j*.69)+.31*(dose&15)/15-.23*(1-(dose>>4)/15))
    const fissure=sat(-breakage*.7+.18*cos(j*.82))*.8
    const crag=max(.23,1-fissure)
    const foliage=max(sat((v-.8)*18+sin(i*5.1)*.35),v>.19?sat(ny/d*1.6-.6)*.9:0)
@@ -44,7 +64,9 @@ function model(b,lod){
   }
  }
  // Crown clusters and vines are seeded independently of mesh resolution.
- for(let i=0;i<min(290,b.span*3.1);i+=lod+1){
+ const placed=groves.get(b)
+ if(placed){for(let i=0;i<placed.length;i+=lod===0?1:lod===1?2:5)sprays.push(placed[i])}
+ else for(let i=0;i<min(290,b.span*3.1);i+=lod+1){
   const k=b.seed+i*4.684,v=.841+.15*coin(11*k)
   const p=skyPoint(b,k,v)
   p.size=min(b.span*.18,6.4)*(.67+coin(3*k)*1.3)
