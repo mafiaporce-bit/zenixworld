@@ -1,3 +1,4 @@
+import {makeHippoWater} from './hippoWater.js'
 import {makeCarpet} from './carpetArt.js'
 import {makeSkylands} from './skylandArt.js'
 import {makeCanopyArt} from './canopyArt.js'
@@ -131,6 +132,7 @@ export function graphics(canvas,buildings,biome="neon"){
  let aspect=1,w=1,h=1,fast=0,resolution=low?.65:1,frames=0,elapsed=0
  const fx=lens(renderer,low,day)
  const ocean=makeSeascape(scene,day,renderer.capabilities.isWebGL2),groves=makeGroves(scene,day),port=makeMarina(scene,day,ocean)
+ const waterHerd=makeHippoWater(scene,day,ocean,low)
  const carpet=makeCarpet(scene,day,low),skylands=makeSkylands(scene,day,low)
  const orchard=makeCanopyArt(scene,day),bridges=makeBridges(scene,day),trucks=makeTrucks(scene,day),roads=makeRoads(scene,day)
  const dock=makeDock(scene,day),zenji=makeZenji(scene,day,drone.group),wings=makeWings(scene,day)
@@ -351,6 +353,7 @@ export function graphics(canvas,buildings,biome="neon"){
      field.draw(t,s,resolution)
      mirror.draw(cam,t,resolution)
    }
+   waterHerd(t,cam,s)
    fx.draw(scene,cam,fast)
    // Keep touch targets anchored to their 3D objects. The HUD handles overlaps.
    for(const item of s.near){
