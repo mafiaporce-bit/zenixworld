@@ -1,3 +1,4 @@
+import {rail,loop,stations} from './rail.js'
 import {skyStart,coastStart,skyIslands} from './skylands.js'
 import {bridgeRoutes,bridgeStarts} from './bridges.js'
 import {ports,islands,region,edge,mainCoast,islandCoast,riverZ} from './geography.js'
@@ -64,6 +65,14 @@ function cartography(){
   c.lineTo(at(r.x(r.end)),at(r.z(r.end)))
   c.strokeStyle='#173b46';c.lineWidth=1.54;c.stroke()
   c.strokeStyle=r.spur?'#e1d4ac':'#ffce70';c.lineWidth=.87;c.stroke()
+ }
+ c.beginPath()
+ for(let i=0;i<loop;i+=26){const p=rail(i);c.lineTo(at(p.x),at(p.z))}
+ c.closePath();c.strokeStyle='#08262e';c.lineWidth=1.04;c.stroke()
+ c.strokeStyle='#54fff1';c.lineWidth=.52;c.stroke()
+ for(const p of stations){
+  c.beginPath();c.arc(at(p.x),at(p.z),1.35,0,tau)
+  c.fillStyle='#fff4cd';c.fill();c.lineWidth=.53;c.strokeStyle='#103747';c.stroke()
  }
  return chart
 }

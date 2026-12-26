@@ -2,6 +2,7 @@ import {volcanoSample} from './caldera.js'
 import {paintSkylands,flyingRug} from './cloudLite.js'
 import {inGardens} from './skylands.js'
 import {drawBridges} from './bridgeLite.js'
+import {railView,drawRail} from './railLite.js'
 import {drawSafari} from './safariLite.js'
 import {launchLite} from './launch-lite.js'
 import {whales,gardens,reefFloor} from './pod.js'
@@ -840,9 +841,12 @@ export function software(canvas,buildings,biome='neon') {
     }
     c.globalAlpha=1
   }
+  let trainView
   function world(s) {
     const riding=s.mode==='carpet',front=riding&&(s.orbit||s.portrait),sky=inGardens(s.x,s.z)
-    const elevation=max(0,s.y-140),angle=s.tree?.camera??(s.yaw+(front?PI:s.orbit||0))
+    const elevation=max(0,s.y-140)
+    trainView=s.vehicle?.kind==='train'?railView(s,W,H):null
+    const angle=trainView?.yaw??s.tree?.camera??(s.yaw+(front?PI:s.orbit||0))
     F=min(H*.88,W*1.07)/Math.hypot(1,elevation/300)
     const walk=s.mode==='zenji',v=s.vehicle
     let back=walk?(3.88+.48*cos(s.orbit)):s.mode==='jet'?29:s.mode==='whale'?18:v?.back||13
@@ -856,7 +860,7 @@ export function software(canvas,buildings,biome='neon') {
       F=min(H*.82,W*.95);Y=H*.296
     }
     A=cos(angle);B=sin(angle)
-    if(!s.tree&&!s.underwater&&!['orbit','crane'].includes(s.mode)){
+    if(!trainView&&!s.tree&&!s.underwater&&!['orbit','crane'].includes(s.mode)){
       for(let k=.6;k<back;k+=.62){
         const h=s.y+(H*(walk?.756:.68)-Y)*k/F+aim*.38
         if(obstacle(s.x+k*B,s.z+k*A,h-.16,h+.16,.18,true)){back=max(.45,k-.52);break}
@@ -866,6 +870,17 @@ export function software(canvas,buildings,biome='neon') {
     X=s.x+back*B;Z=s.z+back*A;eye=s.y+(H*(walk?.756:.68)-Y)*back/F
     if(riding)eye=s.y+.45+back*.38
     if(v?.back)eye+=aim*.38
+    if(trainView){X=trainView.x;Z=trainView.z;eye=trainView.y;F=trainView.F;Y=trainView.Y}
+    // Away from the portals the bore occludes the world. Skip the expensive
+    // shoreline pass and all surface props until the exit is in sight.
+    if(trainView?.deep){
+      const spans=[]
+      rect(0,0,W,H,'#bfe3e7')
+      drawRail(c,s,project,W,H,spans,trainView,trainView)
+      spans.sort((a,b)=>b.dist-a.dist)
+      for(const span of spans)span.draw()
+      return
+    }
     if(s.mode==='crane'){yard(s.vehicle,s);return}
     if(s.mode==='orbit'){space(s);return}
     if(s.underwater){dive(s);return}
@@ -930,8 +945,8 @@ export function software(canvas,buildings,biome='neon') {
         }
         cityOrProp(v,shore)
       }
-      if(cos(mo)>0)glow(mx,my,H*.5,'#ffdd854d')
-      for(let i=0;i<41;i++){
+      if(!trainView?.inside&&cos(mo)>0)glow(mx,my,H*.5,'#ffdd854d')
+      if(!trainView?.inside)for(let i=0;i<41;i++){
         let x=W*((sin(i*128.2)+1.5+t*.024+i*.13+s.yaw*.25)%1)
         let y=H*((cos(i*91.9)+1.5+t*.014+i*.43)%1)
         oval(x,y,.7+i%2,.7+i%2,'#fbe89f95')
@@ -1554,6 +1569,7 @@ export function software(canvas,buildings,biome='neon') {
     const atlas=s.boats?.find(v=>v.atlas)
     const near=abs(Z-terminals[0].z)<abs(Z-terminals[1].z)?0:1
     drawBridges(c,s,project,W,H,visible)
+    drawRail(c,s,project,W,H,visible,trainView,{x:X,y:eye,z:Z})
     for(const port of [terminals[1-near],terminals[near]]){
       if(abs(X-1220)>1370||abs(Z-port.z)>1320)continue
       terminalGround(port,atlas)
@@ -1561,7 +1577,7 @@ export function software(canvas,buildings,biome='neon') {
     for(const stop of truckStops)add({...stop,y:roadY(stop.x,stop.z)},4.6,()=>{
       c.scale(22,22);truckStopLite(c,stop,t)
     })
-    for(const v of s.rides||[])if(v!==s.vehicle&&!v.aboard){
+    for(const v of s.rides||[])if(v!==s.vehicle&&v.kind!=='train'&&!v.aboard){
       if(v.truck===true){
         const q=project(v.x,v.y,v.z)
         const pitch=min(.95,max(.18,(eye-v.y)/Math.hypot(eye-v.y,q.d)))
@@ -1945,6 +1961,7 @@ export function software(canvas,buildings,biome='neon') {
     }
   }
   function controlled(s){
+    if(trainView)return
     const mode=s.mode
     if(mode==='drone'||!mode)return craft(s)
     if(mode==='carpet')return flyingRug(c,s,W,H,carpetRider)
@@ -2097,6 +2114,7 @@ export function software(canvas,buildings,biome='neon') {
     if(s.mode!=='crane')controlled(s)
     c.restore()
     for(const item of s.near||[]){
+      if(trainView?.inside){item.on=false;continue}
       const o=item.focus||item.obj,p=onScreen(project(o.x,item.y,o.z))
       item.px=p.x;item.py=p.y;item.on=p.d>.11&&p.d<5500
       if(item.kind==='nature'||s.vehicle?.truck===true&&(o?.truck===true||item.kind==='crane')){

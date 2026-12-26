@@ -186,6 +186,12 @@ function terrain(uniforms,day,peak=false){
    varying float shore;varying vec3 norm;
    ${wildlifeShadow}
    void main(){
+    // Cut only the interior of each arch through the terrain surface.
+    // Mountains, including their walkable summits, remain above the bore.
+    if(wp.z>2187. && wp.z<2947. && abs(wp.x-931.)<6.1 &&
+       wp.y<20.1+sqrt(max(0.,37.21-pow(abs(wp.x-931.),2.)))) discard;
+    if(wp.x>3241. && wp.x<4161. && abs(wp.z-575.)<6.1 &&
+       wp.y<26.1+sqrt(max(0.,37.21-pow(abs(wp.z-575.),2.)))) discard;
     float d=distance(cameraPosition,wp);
     vec2 p=wp.xz;
     vec3 normal=normalize(norm+vec3(0.,.0001,0.));

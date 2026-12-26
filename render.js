@@ -1,3 +1,4 @@
+import {trainCamera} from './rail.js'
 import {volcanicAir} from './volcanicAir.js'
 import {makeHippoWater} from './hippoWater.js'
 import {makeCarpet} from './carpetArt.js'
@@ -212,7 +213,7 @@ export function graphics(canvas,buildings,biome="neon"){
    if(freighter)cameraMode.boat=[49+9*portrait,32+portrait*5,6.2]
    if(helm)cameraMode.boat=[(v.kind===4?3.54:4.38)*v.scale,(v.kind===4?5.09:4.83)*v.scale,v.helmSeat[1]+.49*v.scale]
    const follow=cameraMode[mode]||(v&&v.back?[v.back,v.raise,v.aim]:null)
-   drone.group.visible=!under&&!helm&&!pad&&mode!=='carpet'
+   drone.group.visible=!under&&!helm&&!pad&&mode!=='carpet'&&v?.kind!=='train'
    drone.group.scale.setScalar(player?1:mode==='zenji'?.105:mode==='animal'?.164:mode==='ride'?.175:.39)
    const travel=mode==='zenji'?1:mode==='boat'?v.radius*.66:mode==='animal'?(2.4+v.scale*.4):mode==='ride'?2.55:5.7
    if(player||mode==='crane')pilot.set(x,y+.097*sin(t*2.1),z)
@@ -238,6 +239,10 @@ export function graphics(canvas,buildings,biome="neon"){
    }
    if(drone.group.visible)drone.update(t,dt,boost&&player,clamp(speed/boostSpeed(s)))
    if(pad)launch.camera(s,eye,aim)
+   else if(v?.kind==='train'){
+    const view=trainCamera(v,portrait)
+    eye.copy(view.eye);aim.copy(view.aim)
+   }
    else if(mode==='carpet'){
     // Pitch about the rider. Leave a little of the turn ahead in view.
     const angle=a-bank*(still?.04:.18)
@@ -349,7 +354,7 @@ export function graphics(canvas,buildings,biome="neon"){
      if(mode==='ride')rides(t,cam,s)
      marine(t,cam,s);zenji(t,cam,s)
    }else{
-     if(submerged){for(const [o,vis] of submerged)o.visible=vis;submerged=null;drone.group.visible=!helm&&!pad&&mode!=='carpet'}
+     if(submerged){for(const [o,vis] of submerged)o.visible=vis;submerged=null;drone.group.visible=!helm&&!pad&&mode!=='carpet'&&v?.kind!=='train'}
      space.tick(t,cam,s);rides(t,cam,s);creations(t,cam,s)
      vents(t,cam,s);skylands(t,cam,s);carpet(t,cam,s)
      ocean(t,cam,s);grass(t,cam,s);groves(t,cam);port(t,cam,s);carryTruck(s.cranes[1].ship,true);roads(t,cam,s);bridges(t,cam,s);trucks(t,cam,s);dock(t,cam,s)

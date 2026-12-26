@@ -305,6 +305,7 @@ function cue(id,force=1){
  lastCue.button=ctx.currentTime
  burst(570,160,.094,.042)
 }
+let lastRailBeat=-1
 function soundscape(now,s,mode,active){
  const v=s?.vehicle
  const offset=active&&!muted&&mode==='rocket'?s.launch-2.72:-1
@@ -322,6 +323,14 @@ function soundscape(now,s,mode,active){
  lastLatch=latch
  follow(animals.gain,active?1:0,active?.14:.045)
  if(!active){follow(nature.gain,0,.12);return}
+ if(v?.kind==='train'){
+  const beat=Math.floor(v.distance/24)
+  if(lastRailBeat!==beat&&s.speed>2){
+   const strength=.019+.047*Math.min(1,s.speed/76)
+   burst(430,90,.115,strength);burst(370,95,.1,strength*.84,Math.min(.145,6/s.speed))
+  }
+  lastRailBeat=beat
+ }
  const available=mode!=='orbit'&&!deep
  const reef=Math.hypot(s.x-1306,s.z-226)<65
  if(reef&&!nearReef)reefTime=s.t
@@ -395,7 +404,7 @@ function update(nextPhase,velocity=0,accelerating=false,water=0,mode='drone',s){
   const flight=phase==='flight'
   soundscape(now,s,mode,flight&&!!s)
   const sail=mode==='boat'&&s?.vehicle?.kind<=1
-  const vehicle=({drone:.38,boat:sail?.046:.43,ride:.43,crane:.048,jet:.39,sub:.21,orbit:.075})[mode]||0;
+  const vehicle=({drone:.38,boat:sail?.046:.43,ride:s?.vehicle?.kind==='train'?.10+speed*.13:.43,crane:.048,jet:.39,sub:.21,orbit:.075})[mode]||0;
   const thrust=flight&&boost?1:0;
   const breaking=.5-.5*Math.cos(now*1.51+.55*Math.sin(now*.68));
   const sea=flight?clamp(water)*(s?.underwater?.33:.58):0;

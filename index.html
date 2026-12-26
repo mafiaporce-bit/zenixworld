@@ -42,6 +42,7 @@
   <div class="select"><button id="jungle" aria-pressed="true">☀　Jungle coast</button><button id="neon" aria-pressed="false">☾　Neon night</button></div>
   <div id="startRow">
    <button id="play" class="primary"><svg><use href="#playI"/></svg>Let’s play</button>
+   <button id="railStart" title="Choose a train stop (7)">🚆 Train</button>
    <button id="fly" title="Fly to Sky Gardens (6)"><svg aria-hidden="true"><use href="#carpetI"/></svg>Flying carpet</button>
   </div>
   <div class="quick"><button id="playZenji">👦🏻 Zenji</button><button id="hippos">🦛 Hippos</button><button id="wharf">🏗️ Cranes</button><button id="boats">🚤 Boats</button><button id="whales">🐋 Whale</button><button id="rocket">🚀 Rocket</button><button id="trucking">🚛 Trucks</button><button id="river">🏞️ River</button><button id="sunbird">⚓ Sunbird</button></div>
@@ -69,6 +70,9 @@
   <button id="unload" hidden data-k="KeyY" title="Unload a container (Y)">Unload</button>
   <button id="carpetTrip" hidden data-k="KeyI" title="Fly to the coast or the sky (I)">Coast</button>
   <button id="return" data-k="KeyV"><svg><use href="#droneI"/></svg>Drone</button>
+  <button id="trainView" hidden data-k="KeyC" title="Switch train view (C)">Cab view</button>
+  <button id="trainStop" hidden data-k="KeyB" title="Stop the train (B)">■ Stop</button>
+  <button id="trainExit" hidden data-k="KeyL" title="Walk on the platform (L)">Get off</button>
   <button id="stack" hidden data-k="KeyK" title="Stack or return (K)">Stack here</button>
   <button id="dockAction" hidden data-k="KeyT" title="Dock or load the cargo ship (T)">Dock ship</button>
   <button id="truckMove" hidden data-k="KeyH" title="Transfer a container (H)">To truck</button>
@@ -98,6 +102,11 @@
   <button class="primary dismiss">▶　Keep playing</button>
   <button id="backMenu">Go to main menu</button>
  </section>
+ <section class="panel" id="stations" hidden aria-labelledby="railTitle">
+  <header><h2 id="railTitle">Where to?</h2><button class="x dismiss" aria-label="Close stations"><svg><use href="#closeI"/></svg></button></header>
+  <div id="railStops" class="grid" aria-label="Train destinations"></div>
+  <p>Pick a stop to ride there. Move the stick to drive yourself.</p>
+ </section>
  <section class="panel" id="roads" hidden>
   <header><h2>Drive a bridge</h2><button class="x dismiss" aria-label="Close"><svg><use href="#closeI"/></svg></button></header>
   <p>Choose a crossing. Push up to drive. If you splash down, tap Back to road.</p>
@@ -111,6 +120,7 @@
  <section class="panel" id="help" hidden>
   <header><h2>How to play</h2><button class="x dismiss" aria-label="Close"><svg><use href="#closeI"/></svg></button></header>
   <div class="tips">
+   <div>🚆<p><b>Island train</b>Choose Train in Switch or press 7. Open Stations with Space and choose a stop using the arrows and Enter. Try the full loop for both tunnels. Use W or S to drive, Shift to boost, B to stop and C for the cab. Press L to get off at a station.</p></div>
    <div>✨<p><b>Flying carpet</b>Press 6 for Sky Gardens or find Flying carpet in Switch. Tilt the stick or drag to climb, dive and turn. Try diagonals! Use WASD or arrows on a keyboard. Hold Boost for speed, tap Hover to stop or Cruise to glide (Space). Press I to change scenery or C to look back.</p></div>
    <div>🕹️<p><b>Move freely</b>Use the left stick or WASD. Swipe sideways to turn. Swipe up or down and hold to fly higher or lower. Arrow keys work too.</p></div>
    <div>🦛<p><b>Ride together</b>Choose Hippos to start on a hippo. Tap another animal’s icon to ride it. Switch lets you pick any animal. Tap the speaker or press H to hear your animal.</p></div>

@@ -1,3 +1,4 @@
+import {stairAt,railArea,stopTrain,trainCenter,stationAt} from './rail.js'
 import {skyStart,coastStart,inGardens} from './skylands.js'
 import {stepCarpet} from './carpetFlight.js'
 import {createCanopy,grove} from './canopy.js'
@@ -55,6 +56,7 @@ export function makeShift(cue=()=>{}){
   keys.clear();stick.x=stick.y=look.x=look.y=s.swivel=0
  }
  function stop(){
+  if(s.vehicle?.kind==='train')stopTrain(s.vehicle)
   canopy.reset()
   restoreHeight()
   resetInput()
@@ -64,6 +66,7 @@ export function makeShift(cue=()=>{}){
  function tell(text){s.note=text;s.until=s.t+2.8}
  function find(){
   const targets=[]
+  if(s.vehicle?.kind==='train'){s.near=[];s.forage=[];s.beachside=false;return}
   if(!s.tree&&['carpet','drone','zenji','eagle','dragon','animal','ride','boat','sub','dolphin'].includes(s.mode)){
    const check=(kind,obj,range,dY=0)=>{
     if(obj===s.vehicle||s.mode==='dragon'&&kind==='dragon')return
@@ -155,6 +158,7 @@ export function makeShift(cue=()=>{}){
   if(inGardens(s.x,s.z))s.area=s.y<86?'Karst Coast':'Sky Gardens'
   if(s.vehicle?.truck===true&&!s.vehicle.aboard&&!s.vehicle.airborne&&!s.vehicle.wading)s.area=bridgeName(s.x,s.z)||s.area
   if(hypot(s.x-grove.x,s.z-grove.z)<23)s.area=grove.name
+  if(v?.kind==='train')s.area=railArea(v)
   if(s.area!=='Open Ocean')s.places.add(s.area)
  }
  const {restoreHeight,submerged,startDip,toggleDip,swimStep,waterSafety}=createShore(s,cue,tell)
@@ -216,6 +220,7 @@ export function makeShift(cue=()=>{}){
    s.friends.add('Whale');startDip()
   }
   if(mode==='ride')obj.speed=obj.swipe=0
+  if(obj?.kind==='train'){s.pin=null;stopTrain(obj)}
   if(mode==='boat'){obj.route=null;obj.speed=obj.turn=obj.swipe=obj.slip=0}
   if(mode==='animal'){
    s.friends.add(obj.name);obj.speed=0;obj.turn=0;obj.parked=true
@@ -224,7 +229,10 @@ export function makeShift(cue=()=>{}){
   if(mode==='drone'||mode==='dolphin'||mode==='eagle'||mode==='dragon')s.portrait=true
   if(mode==='zenji'){
    if(prev==='crane'){s.x=1286;s.z=old.z+29}
-   if(prev==='ride'||prev==='animal'){s.x+=cos(s.yaw)*3;s.z-=sin(s.yaw)*3}
+   if(old?.kind==='train'){
+    const p=stationAt(trainCenter(old))||old
+    s.x=p.x+cos(p.yaw)*4.43;s.z=p.z-sin(p.yaw)*4.43
+   }else if(prev==='ride'||prev==='animal'){s.x+=cos(s.yaw)*3;s.z-=sin(s.yaw)*3}
    if(prev==='boat'){
     if(abs(s.x-1286)<95&&abs(s.z-terminalAt(s.z).z)<84){s.x=1328;s.z=terminalAt(s.z).z+31;s.y=1}
     else{
@@ -423,10 +431,8 @@ export function makeShift(cue=()=>{}){
     if(coast(x,z)>-12||obstacle(x,z,s.y-.6,s.y+1,mode==='whale'?2.6:.94,true))hit='shore'
     else if(s.y>sea-2&&machinery(s,x,z,s.y-.6,s.y+1,.94))hit='hull'
    }else if(walking){
-    const h=walkway(x,z,s.y+.69)
-    // The station's broad stairs have a 62 cm rise in world units.
-    // Allow the next tread to pass under the toes before the centre crosses.
-    const stepHeight=abs(abs(x-84)-4.43)<1.89&&z>278&&z<295||abs(abs(x+588)-4.43)<1.89&&z>35&&z<52?.65:.49
+    const stepHeight=stairAt(x,z)?1.17:.49
+    const h=walkway(x,z,s.y+stepHeight+.04)
     if(h>s.y+(s.swimming?1.38:stepHeight))hit='slope'
     else hit=conflict(x,z,s.y+stepHeight,max(h,s.y)+above,radius,true)
     if((hit==='animal'||hit==='hull'||hit==='cargo')&&conflict(s.x,s.z,s.y+.39,s.y+above,radius,true)===hit){
@@ -466,7 +472,7 @@ export function makeShift(cue=()=>{}){
    }else s[dim]=old+step
   }
   if(walking){
-   const h=walkway(s.x,s.z,s.y+.66)
+   const h=walkway(s.x,s.z,s.y+(stairAt(s.x,s.z)?1.21:.66))
    const jump=s.vy>0
    s.vy-=dt*14
    const nextY=s.y+s.vy*dt
@@ -518,13 +524,15 @@ export function makeShift(cue=()=>{}){
   else if(m!=='carpet')s.yaw+=turn*dt*1.65
   if(f||r||up||turn)s.portrait=false
   const input={r,f,up,boost,turn}
+  if(v?.kind==='train')input.f=clamp(f+held('ArrowUp')-held('ArrowDown'),-1,1)
   canopy.guide(input)
-  s.boost=boost&&!!(r||f||up||m==='carpet')
+  s.boost=boost&&!!(r||f||up||m==='carpet'||v?.kind==='train'&&v.destination!=null)
   if(!s.canDive&&m!=='carpet')s.look=clamp(s.look+dt*up*.89,-.62,.89)
   if(m==='orbit'){
    moveSpace(s,dt,input);s.places.add('Orbit');return
   }
   moveRides(s.rides,dt,s.t,m==='ride'?v:null,input,s)
+  if(v?.kind==='train'&&v.arrived)cue('button')
   // A docking or hoisting animation can catch up on a slow device.
   // Player movement stays capped. Each motor still takes small steps.
   const clock=min(.7,max(dt,activeTime))

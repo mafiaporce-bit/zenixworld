@@ -1,3 +1,4 @@
+import {nearRail} from './rail.js'
 // Terrain placement has no renderer dependency. Trees and shoreline rocks
 // are seeded once per parcel so physics and rendering agree on every return.
 import {bridgeAt} from './bridges.js'
@@ -98,7 +99,7 @@ export function grow(i,j){
   add(1,x,z,s)
   if(r()>.44)add(1,x+11*r()-5,z+7+3*r(),s*(.45+.51*r()))
  }
- return trees
+ return trees.filter(p=>!nearRail(p.x,p.z,p.y))
 }
 
 export function palmBend(seed){

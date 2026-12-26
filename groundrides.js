@@ -1,38 +1,19 @@
-// Street vehicles and the continuous four-curve Skyrail. Units are metres.
+// Road vehicles, helicopter and island train.
+import {rail,loop,supports,placeTrain,driveTrain,stopTrain,tunnelAt,spacing} from './rail.js'
+import {makeRailArt} from './railArt.js'
+import {makeExpress} from './express.js'
 import {registerSolids,obstacle,machinery} from './field.js'
 import * as T from './three.js'
 import {ground,coast,eastShore,edge} from './geography.js'
 const {PI,cos,sin,abs,max,min,exp,hypot,atan2}=Math,tau=2*PI
 const clamp=(v,l,h)=>max(l,min(h,v))
-const R=27,A=R*PI*.5,H=1176-2*R,W=672-2*R,loop=2*(H+W+2*A)
-const height=15
-// Exact tangents on straights and arcs keep every carriage on both rails.
-function rail(distance){
- let d=((distance%loop)+loop)%loop
- const arc=(x,z,a)=>({x:x+R*cos(a),z:z-R*sin(a),yaw:a})
- if(d<H)return {x:84,z:561-d,yaw:0}
- d-=H;if(d<A)return arc(57,-561,d/R)
- d-=A;if(d<W)return {x:57-d,z:-588,yaw:PI*.5}
- d-=W;if(d<A)return arc(-561,-561,PI*.5+d/R)
- d-=A;if(d<H)return {x:-588,z:-561+d,yaw:PI}
- d-=H;if(d<A)return arc(-561,561,PI+d/R)
- d-=A;if(d<W)return {x:-561+d,z:588,yaw:PI*1.5}
- d-=W;return arc(57,561,PI*1.5+d/R)
-}
-const supports=[]
-for(let i=0;i<Math.round(loop/27.34);i++){
- const p=rail(i*loop/Math.round(loop/27.34))
- if(abs(p.x-Math.round(p.x/84)*84)<13&&abs(p.z-Math.round(p.z/84)*84)<13)continue
- supports.push(p)
-}
-const trainCars=v=>[0,1,2].map(i=>rail(v.distance+i*15.543))
 export function createRides(buildings=[]){
  if(buildings.length)registerSolids(buildings,supports,rail,loop)
  function unit(kind,name,x,z,yaw,top,back,raise,aim){
   return {kind,name,x,z,y:ground(x,z),yaw,top,back,raise,aim,speed:0,turn:0,spin:0,pitch:0,bank:0,swipe:0}
  }
  const train=unit('train','Skyrail Express',84,265,0,82,20,10,3.4)
- train.y=height;train.distance=296;train.cars=trainCars(train)
+ train.direction=1;train.cab=false;stopTrain(train);placeTrain(train)
  return [
   unit('car','Dawn GT',0,265,0,86,8.6,3.57,1.14),
   unit('jeep','Dune 4×4',eastShore(255)-7,255,-PI/2,63,9.5,4.21,1.46),
@@ -42,21 +23,16 @@ export function createRides(buildings=[]){
 }
 function drive(v,dt,input,world){
  v.impact=0;v.contact=null
+ if(v.kind==='train')return driveTrain(v,dt,input)
  const throttle=clamp(input.f||0,-1,1),r=clamp(input.r||0,-1,1)
- const helicopter=v.kind==='heli',train=v.kind==='train'
- const swimming=!train&&!helicopter&&coast(v.x,v.z)<0
- const target=throttle*(swimming?17:v.top)*(throttle<0?(train?.7:.34):input.boost?1:.56)*(.44+.56*abs(throttle))
- const rate=train?1.1:helicopter?2.8:!throttle?2.34:target*v.speed<0?6.65:2.46
+ const helicopter=v.kind==='heli'
+ const swimming=!helicopter&&coast(v.x,v.z)<0
+ const target=throttle*(swimming?17:v.top)*(throttle<0?.34:input.boost?1:.56)*(.44+.56*abs(throttle))
+ const rate=helicopter?2.8:!throttle?2.34:target*v.speed<0?6.65:2.46
  v.speed+=(target-v.speed)*(1-exp(-dt*rate))
  if(abs(v.speed)<.03)v.speed=0
  const travel=dt*v.speed
  v.spin+=travel/(v.kind==='jeep'?.489:.39)
- if(train){
-  v.distance=(v.distance+travel+loop)%loop
-  v.cars=trainCars(v);const p=v.cars[0]
-  v.x=p.x;v.z=p.z;v.yaw+=atan2(sin(p.yaw-v.yaw),cos(p.yaw-v.yaw))
-  return
- }
  const lock=clamp(r+v.swipe*2.45,-1,1)
  v.turn+=(lock-v.turn)*(1-exp(-dt*11.3))
  // Cars turn on rolling wheels. Screen steering can be set before pulling
@@ -306,107 +282,6 @@ function automobile(day,jeep){
  return {body,tick(v){for(const w of wheels)w.rotation.set(-v.spin,w.position.z<0?-v.turn*.42:0,0,'YXZ')}}
 }
 
-function track(scene,day){
- const deck=surfaces(day),{box,quad,rod}=deck
- // Extrude the viaduct, running rails and guide strips along one spline.
- const sections=Math.ceil(loop/1.55)
- let previous
- for(let i=0;i<=sections;i++){
-  const t=loop*i/sections,{x,z,yaw}=rail(t)
-  const c=cos(yaw),s=sin(yaw)
-  const p=(l,h,d=0)=>[x+c*l-s*d,height+h,z-s*l-c*d]
-  if(previous){
-   const strip=(a,b,c,d,col,k=1)=>quad(previous(a,b),previous(c,d),p(c,d),p(a,b),col,k)
-   strip(-2.32,-.317,2.32,-.317,0x65665e)
-   strip(-1.44,-1.34,1.44,-1.34,0x5e605f)
-   quad(p(-1.44,-.289,-.15),p(1.44,-.289,-.15),p(1.44,-.289,.15),p(-1.44,-.289,.15),0x40392d)
-   for(const side of [-1,1]){
-    const X=.928*side
-    strip(X-.069,-.29,X-.069,-.05,metal);strip(X+.069,-.29,X+.069,-.05,metal)
-    strip(X-.078,-.049,X+.078,-.049,chrome)
-    strip(2.31*side,-.317,2.31*side,-.914,0x939998)
-    strip(2.31*side,-.914,1.44*side,-1.34,0x647173)
-    strip(2.32*side,-.511,2.32*side,-.411,aqua,-1.25)
-    strip(2.14*side,-.29,2.29*side,-.29,0xe2ad42)
-   }
-  }
-  previous=p
- }
- for(const {x,z} of supports){
-  box(x,0,z,1.46,13.82,1.46,0x8d938d)
-  box(x,0,z,2.12,1.46,2.12,0x585d5b)
-  box(x,12.91,z,2.74,.893,2.74,0x7a8789)
-  box(x,1.46,z,1.55,.377,1.55,0xde9c22)
- }
- const station=(x,z,sign)=>{
-  for(const s of [-1,1]){
-   const X=x+s*4.43
-   box(X,height-.51,z,4.31,1.36,56,metal)
-   box(x+s*2.58,height+.851,z,.286,.035,56,amber)
-   box(X,height+4.99,z,4.79,.32,48,0x15415a)
-   box(X,height+4.88,z,3.79,.091,47,0xc5fff4,-1.22)
-   for(let j=-3;j<=3;j++){
-    const Z=z+j*7.81
-    box(X+s*.93,height+.86,Z,.31,4.119,.36,white)
-    box(X,height+4.716,Z,4.22,.17,.31,dark)
-    box(X+s*1.963,height+.86,Z,.166,1.13,.144,chrome)
-    if(j!==3)box(X+s*1.963,height+1.931,Z+3.903,.13,.09,7.88,chrome)
-    if(j%2)box(X+s*.65,height+.91,Z-1.87,.73,.49,2.42,blue)
-   }
-   for(let j=0;j<25;j++)box(X,(j+.5)*.622,z+43.1-j*.612,3.11,.619,.631,0x8f958e)
-   rod([X+s*1.44,1.523,z+43.1],[X+s*1.44,16.92,z+28],.069,chrome)
-   const board=label(sign,5.18,1.18,X,height+4.86,z+24.25,day)
-   scene.add(board)
-  }
- }
- station(84,251,'ZENIX CENTRAL')
- station(-588,8,'WEST GATE')
- const mesh=deck.finish()
- scene.add(mesh)
- return mesh
-}
-
-function express(day){
- const m=surfaces(day),{hull,box,rod,quad}=m
- hull([[-7.41,1.41,.34,2.84],[-6.52,1.753,.28,3.65],[-5.8,1.76,.26,3.88],[5.8,1.76,.26,3.88],[6.52,1.75,.28,3.65],[7.41,1.41,.34,2.84]],white,blue)
- for(let s of [-1,1]){
-  box(s*1.776,1.76,0,.063,1.427,11.584,glass)
-  for(let i=-3;i<=3;i++){
-   const z=i*1.632
-   box(s*1.817,1.747,z,.032,1.464,.146,white)
-   if(abs(i)===2){
-    box(s*1.844,.73,z,.033,2.69,1.27,0x12547a)
-    box(s*1.867,1.875,z,.033,1.363,1.051,glass)
-    box(s*1.898,.77,z,.029,2.611,.044,dark)
-   }
-  }
-  box(s*1.788,.957,0,.038,.48,11.6,blue)
-  box(s*1.792,.931,0,.04,.064,11.6,aqua,-1.12)
-  for(let i of [-1,1])for(let j of [-1,1]){
-   const z=i*4.76+.526*j
-   rod([s*.85,.32,z],[s*1.149,.32,z],.362,rubber,1,16)
-   rod([s*1.149,.32,z],[s*1.212,.32,z],.182,metal,1,14)
-  }
-  box(0,1.44,s*7.441,2.782,1.35,.081,glass)
-  quad([-1.39,2.79,s*7.49],[1.39,2.79,s*7.49],[1.45,3.52,s*6.734],[-1.45,3.52,s*6.734],0x172f43)
-  box(0,.448,s*7.449,2.69,.968,.098,blue)
-  box(0,.543,s*7.619,1.443,.383,.261,dark)
-  for(let i of [-1,1]){
-   box(i*.992,1.102,s*7.536,.511,.116,.051,s>0?0xff2020:0xfff8d4,-3.2)
-   box(i*.992,.876,s*7.528,.316,.069,.032,amber,-2)
-  }
-  box(0,3.88,s*2.96,2.26,.131,4.84,metal)
-  for(let n=0;n<13;n++)box(0,4.015,s*(1+n*.307),1.937,.051,.112,dark)
- }
- const body=m.finish()
- body.add(label('ZENIX',1.71,.436,0,2.376,7.505,day))
- for(const s of [-1,1]){
-  const tag=label('SKYRAIL',2.73,.61,1.811*s,1.138,0,day,'#12365b')
-  tag.rotation.y=s*PI*.5;body.add(tag)
- }
- return body
-}
-
 function helicopter(day){
  const m=surfaces(day),{hull,box,rod,quad}=m
  hull([[-3.22,.641,1.01,1.86],[-2.82,1.124,.735,2.648],[-1.62,1.43,.49,3.26],
@@ -456,10 +331,10 @@ function helicopter(day){
  return {body,tick(v,dt){mainRotor.rotation.y+=dt;tailRotor.rotation.x+=dt*1.64}}
 }
 export function makeRides(scene,day){
- const street=track(scene,day)
+ const street=makeRailArt(scene,day)
  const drive={car:automobile(day,false),jeep:automobile(day,true),heli:helicopter(day)}
  for(const obj of Object.values(drive))scene.add(obj.body)
- const back=express(day),cars=[back,back.clone(),back.clone()]
+ const cars=[0,1,2].map(i=>makeExpress(day,i))
  scene.add(...cars)
  const pad=surfaces(day)
  for(let i=0;i<48;i++){
@@ -473,14 +348,15 @@ export function makeRides(scene,day){
  let last=0
  return (t,camera,s)=>{
   const dt=clamp(t-last,0,.12);last=t
-  street.visible=!s.underwater&&hypot(camera.position.x,camera.position.z)<2250
+  street(t,camera,s)
   for(const v of s.rides||[]){
    if(v.truck)continue
    const close=(!s.underwater||v===s.vehicle)&&hypot(camera.position.x-v.x,camera.position.z-v.z)<1300
    if(v.kind==='train'){
     for(let i=0;i<cars.length;i++){
-     const p=rail(v.distance+i*15.543),car=cars[i]
-     car.visible=close;car.position.set(p.x,height,p.z);car.rotation.y=p.yaw
+     const p=v.cars[i],car=cars[i],d=v.distance+i*spacing,tunnel=tunnelAt(d,9)
+     car.visible=close;car.position.set(p.x,p.y,p.z);car.rotation.set(p.pitch,p.yaw,0,'YXZ')
+     car.userData.tunnel(tunnel?clamp(min(d-tunnel.start+9,tunnel.end-d+9)/20,0,1):0)
     }
    }else{
     const obj=drive[v.kind],m=obj.body

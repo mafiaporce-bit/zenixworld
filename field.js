@@ -1,10 +1,11 @@
+import {spans,stairSide,stations,tunnelAt} from './rail.js'
 import {skyHit,skyFloor} from './skylands.js'
 import {bridgeHit,bridgeY} from './bridges.js'
 import {terminals,roadSurface,roadY} from './freightRoad.js'
 // Spatial index for static collision shapes. Positive Y is up. Rock, trunk and
 // crown are distinct so a walker can cross underneath the same tree a pilot hits.
 import {stride,grow,palmBend} from './orchard.js'
-import {eastShore,shoreStructures} from './geography.js'
+import {ground,eastShore,shoreStructures} from './geography.js'
 const {sin,cos,abs,floor,max,min,PI}=Math
 const parcels=new Map(),built=new Map(),urban=new Map(),kits=new Map()
 const bends=[1,2,3].map(palmBend)
@@ -127,16 +128,28 @@ export function registerSolids(buildings,posts,rail,length){
  const pier=eastShore(85)
  for(const [dx,z,w,d,h] of [[54,76.6,15,9.9,1.48],[99,85,24,22,1.55],[103,105,4,22,-3.31],[96,115,19,3.9,-3.3]])insert(built,box('wall',pier+dx,z,w,d,-5,h))
  for(let i=0;i<15;i++)insert(built,box('wall',pier+103,96+i*.44,3.3,.51,-5,1.5-(i+1)*.32))
- for(const p of posts)insert(built,box('wall',p.x,p.z,1.78,1.78,0,13.8))
- for(let i=0;i<length;i+=2){
-  const p=rail(i)
-  insert(built,circle('rail',p.x,p.z,2.42,13.65,15.02))
+ for(const p of posts)insert(built,box('wall',p.x,p.z,1.78,1.78,p.base,p.y-1.2))
+ for(const [a,b] of spans)for(const p of [a,b])for(const side of [-1,1]){
+  const h=(b.distance-a.distance)*.187
+  const c=cos(p.yaw),s=sin(p.yaw)
+  for(let j=0;j<4;j++){
+   const offset=side*(3.63+1.76*(j+.5)/4)
+   insert(built,box('wall',p.x+offset*c,p.z-offset*s,abs(c)>.5?2.33:3.7,abs(c)>.5?3.7:2.33,j?p.y+h*j/4:p.base,p.y+h*(j+1)/4))
+  }
  }
- for(const [X,Z] of [[84,251],[-588,8]])for(let s of [-1,1]){
-  const x=X+s*4.43
-  insert(built,box('rail',x,Z,4.31,56,14.49,15.85))
-  insert(built,box('rail',x,Z,4.79,48,19.99,20.31))
-  for(let i=0;i<25;i++)insert(built,box('rail',x,Z+43.1-i*.612,3.11,i===24?.84:.631,0,(i+1)*.622))
+ for(let i=0;i<length;i+=2){
+  if(tunnelAt(i,-20))continue
+  const p=rail(i)
+  insert(built,circle('rail',p.x,p.z,2.42,p.y-1.35,p.y+.02))
+ }
+ for(const p of stations)for(const side of [-1,1]){
+  const c=cos(p.yaw),s=sin(p.yaw),dir=stairSide(p)
+  const X=p.x+side*c*4.43,Z=p.z-side*s*4.43
+  const deck=(w,d,low,high,offset=0)=>insert(built,box('rail',X-s*offset,Z-c*offset,abs(c)>.5?w:d,abs(c)>.5?d:w,low,high))
+  deck(4.31,56,p.y-.61,p.y+.85)
+  deck(4.79,48,p.y+4.82,p.y+5.17)
+  const low=ground(X-s*dir*43.1,Z-c*dir*43.1),rise=(p.y+.85-low)/25
+  if(rise>0)for(let i=0;i<25;i++)deck(3.11,i===24?.84:.631,low+(i-1)*rise,low+(i+1)*rise,dir*(43.1-i*.612))
  }
  // Starfall Cay. The pad deck, gantry and service buildings share the
  // same datum as the launch model and the flat centre of the island.
@@ -242,9 +255,9 @@ export function machinery(s,x,z,lo,hi,r,except){
   if(freight&&lo<Y+scale*19.6&&oriented(X-14*scale*sin(b.yaw),Z-14*scale*cos(b.yaw),b.yaw,5.1*scale,5.2*scale,r))return hull
  }
  for(const v of s.rides){
-  if(v===except||hi<v.y||lo>v.y+5.1||abs(x-v.x)>49||abs(z-v.z)>49)continue
+  if(v===except||v.kind!=='train'&&(hi<v.y||lo>v.y+5.1)||abs(x-v.x)>49||abs(z-v.z)>49)continue
   if(v.kind==='train'){
-   for(const p of v.cars)if(lo<19.03&&oriented(x-p.x,z-p.z,p.yaw,1.79,7.71,r))return vehicle
+   for(const p of v.cars)if(hi>p.y&&lo<p.y+4.03&&oriented(x-p.x,z-p.z,p.yaw,1.79,7.71,r))return vehicle
   }else if(v.kind==='heli'){
    if(lo<v.y+4.64&&hi>v.y+3.95&&(x-v.x)**2+(z-v.z)**2<(6.43+r)**2)return vehicle
    if(oriented(x-v.x,z-v.z,v.yaw,1.67,4.23,r))return vehicle

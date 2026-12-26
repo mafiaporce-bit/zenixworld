@@ -1,3 +1,4 @@
+import {loop,stations,placeTrain} from './rail.js'
 // A checkpoint stores gameplay data only. Meshes, input state and scene caches
 // belong to the current device. Never replace the vehicle, crane or bay objects
 // created by makeShift, since the harbor and the controls retain those objects.
@@ -74,7 +75,8 @@ function snapshot(s){
   builds:s.builds.map(b=>({...numbers(b,pose),kind:b.kind})),
   rides:s.rides.map(v=>({kind:v.kind,...numbers(v,rig,true),
    ...flags(v,'wading floating airborne gravel recycling'),stock:v.stock?.slice(),
-   cars:v.cars?.map(p=>numbers(p,'x z yaw')),job:v.job,auto:ramp(v.auto)})),
+   train:v.kind==='train'?{direction:v.direction,remaining:v.remaining,destination:v.destination,cab:!!v.cab}:undefined,
+   job:v.job,auto:ramp(v.auto)})),
   boats:s.boats.map(v=>[v.kind,v.x,v.z,v.yaw,v.route?.a??null]),
   ship:{port:ship.port,docked:ship.docked,truck:s.rides.indexOf(ship.truck),deck:ship.deck.map(stock),docking:passage(ship.docking)},
   cranes:s.cranes.map(c=>crane(c,s)),
@@ -162,8 +164,19 @@ function prepare(s,data){
    Object.assign(patch,{...flags(r,'wading floating airborne gravel recycling'),stock:stacks[i],
     auto,aboard:v===carried,loading:false,job:['lights','garbage','dump','refill'].includes(r.job)?r.job:null,bounce:0})
   }else if(v.kind==='train'){
-   ok(Array.isArray(r.cars)&&r.cars.length===3&&finite(r.distance))
-   patch.cars=r.cars.map(p=>numbers(p,'x z yaw'))
+   const route=r.train
+   patch.direction=route?.direction===-1?-1:1;patch.cab=!!route?.cab
+   patch.arrived=false;patch.destination=null;patch.remaining=0
+   if(route){
+    ok(finite(r.distance))
+    if(route.destination!=null){
+     ok(Number.isInteger(route.destination)&&route.destination>=0&&route.destination<=stations.length)
+     ok(finite(route.remaining)&&route.remaining>=0&&route.remaining<=loop)
+     patch.destination=route.destination;patch.remaining=route.remaining
+    }
+   }
+   // Old city-only checkpoints resume at Central. Never trust stored wheels.
+   placeTrain(patch,route?r.distance:undefined)
   }
   put(v,patch)
  }

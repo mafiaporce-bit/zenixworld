@@ -22,7 +22,7 @@ export function pilot(game, handler){
    let [x,y]=values
    if(!x&&!y){
      x=held('KeyD')-held('KeyA');y=held('KeyW')-held('KeyS')
-     if(game.s.mode==='carpet'){x+=held('ArrowRight')-held('ArrowLeft');y+=held('ArrowUp')-held('ArrowDown')}
+     if(game.s.mode==='carpet'||game.s.vehicle?.kind==='train'){x+=held('ArrowRight')-held('ArrowLeft');y+=held('ArrowUp')-held('ArrowDown')}
      const norm=Math.max(1,Math.hypot(x,y));x/=norm;y/=norm
    }
    thumb.style.transform='translate('+x*80+'%,'+(-y*80)+'%)'
@@ -160,7 +160,7 @@ export function pilot(game, handler){
      if(e.type!=='pointerup'||p.choice!==el.choice||!enabled(el)||!endedInside(p,e))return
      el.blur()
      trigger()
-     if(chooser&&!chooser.hidden)openedAt={x:e.clientX,y:e.clientY,time:e.timeStamp}
+     if(chooser&&!chooser.hidden||$('stations')&&!$('stations').hidden)openedAt={x:e.clientX,y:e.clientY,time:e.timeStamp}
    }
    el.onclick=e=>{
      // Keyboard, switch-access and screen-reader activation have no pointer.
@@ -171,27 +171,27 @@ export function pilot(game, handler){
  // Some mobile browsers retarget the synthetic click after the HUD hides.
  // A selection must start AND finish inside the chooser, without scrolling.
  // Delegation covers the freshly built animal and vehicle buttons.
- if(chooser){
+ for(const panel of [chooser,$('stations')].filter(Boolean)){
    const button=e=>e.target.closest('button')
-   chooser.addEventListener('pointerdown',e=>{
+   panel.addEventListener('pointerdown',e=>{
      const el=button(e)
      const repeat=openedAt&&e.timeStamp-openedAt.time<260&&
        Math.hypot(e.clientX-openedAt.x,e.clientY-openedAt.y)<32
      panelTap=el&&e.button===0&&!repeat?gesture(el,e):null
    },true)
-   chooser.addEventListener('pointermove',e=>{
+   panel.addEventListener('pointermove',e=>{
      if(panelTap?.id===e.pointerId&&moved(panelTap,e))panelTap=null
    },true)
-   chooser.addEventListener('pointercancel',e=>{
+   panel.addEventListener('pointercancel',e=>{
      if(panelTap?.id===e.pointerId)panelTap=null
    },true)
-   chooser.addEventListener('lostpointercapture',e=>{
+   panel.addEventListener('lostpointercapture',e=>{
      if(panelTap?.id===e.pointerId&&!panelTap.released)panelTap=null
    },true)
-   chooser.addEventListener('pointerup',e=>{
+   panel.addEventListener('pointerup',e=>{
      if(panelTap?.id===e.pointerId)panelTap.released=endedInside(panelTap,e)
    },true)
-   chooser.addEventListener('click',e=>{
+   panel.addEventListener('click',e=>{
      const p=panelTap
      panelTap=null
      if(nonPointer(e)||p?.released&&p.el===button(e))return
@@ -213,6 +213,13 @@ export function pilot(game, handler){
    buttons=pad?pad.buttons.map(b=>b.pressed):[]
    const hit=i=>!!buttons[i]&&!last[i]
    if(pad&&buttons.some((b,i)=>b&&!last[i]))usingPad=true
+   if(mode==='stations'){
+    if(hit(0))handler('Enter')
+    else if(hit(1)||hit(9))handler('Escape')
+    else if(hit(14)||hit(12))handler('Prev')
+    else if(hit(15)||hit(13))handler('Next')
+    return
+   }
    if(mode==='atlas'){
     if(hit(0))handler('Enter')
     else if(hit(1)||hit(9))handler('Escape')
