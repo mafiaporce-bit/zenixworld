@@ -1,3 +1,4 @@
+import {setupScreen} from './screen.js'
 import {stations,loop,tunnelView,stationAt,trainCenter,travelTo,trip,stopTrain} from './rail.js'
 import {saveProgress,restoreProgress,hasProgress} from './checkpoint.js'
 import {bridgeStarts} from './bridges.js'
@@ -15,6 +16,7 @@ const show=(id,on)=>$(id).hidden=!on
 const set=(id,txt)=>{if($(id).textContent!==txt)$(id).textContent=txt}
 const read=(k,f=null)=>{try{return JSON.parse(localStorage.getItem('infinite.zenji.'+k))??f}catch{return f}}
 const save=(k,v)=>{try{localStorage.setItem('infinite.zenji.'+k,JSON.stringify(v))}catch{}}
+const enterGameScreen=setupScreen(document,window)
 const game=makeShift((id,force)=>sound.cue(id,force)),{s}=game
 const controls=pilot(game,handle),atlas=makeAtlas(game,resume),radar=$('radar').getContext('2d')
 let music=read('music',true),mode='menu',previous='menu',biome=read('sky','ruins'),muted=read('muted',false),grade=read('detail',0)
@@ -108,7 +110,10 @@ function pause(id='paused'){
 }
 function resume(){controls.reset();mode='play';modal();last=performance.now();hintUntil=s.t+5}
 function dismiss(){if(mode==='help'&&previous==='menu'){mode='menu';modal()}else if(mode==='help'&&previous==='paused')pause();else resume()}
-for(const el of document.querySelectorAll('.dismiss'))el.onclick=dismiss
+for(const el of document.querySelectorAll('.dismiss'))el.onclick=()=>{
+ if(el.classList.contains('primary')&&(mode==='paused'||mode==='safeBack'))enterGameScreen()
+ dismiss()
+}
 $('manual').onclick=$('guide').onclick=()=>{previous=mode;mode='help';modal('help')}
 $('home').onclick=$('backMenu').onclick=()=>{
  remember();playing=false;save('active',false)
@@ -130,7 +135,10 @@ async function fallback(){
 async function start(which=0){
  if(mode!=='menu')return
  playing=true;armBack()
- mode='loading';sound.init();settings();modal();show('loading',true);show('world',true)
+ mode='loading';sound.init()
+ // Unlock audio before fullscreen consumes the Play or Continue gesture.
+ enterGameScreen()
+ settings();modal();show('loading',true);show('world',true)
  try{
   await document.fonts.ready
   if(engine&&built!==biome){engine.dispose?.();engine=null;replaceCanvas()}

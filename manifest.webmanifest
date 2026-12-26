@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "ZENIX World",
+  "short_name": "ZENIX World",
+  "description": "Explore islands, ride animals, drive the Skyrail and fly into space.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "theme_color": "#062836",
+  "background_color": "#062836",
+  "categories": ["games"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "./zenix-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./zenix-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./zenix-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

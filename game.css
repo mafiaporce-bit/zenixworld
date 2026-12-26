@@ -401,3 +401,18 @@ kbd{font:10px Telemetry,monospace;color:#84f8ee}#destinations [aria-pressed=true
 @media(orientation:landscape) and (max-width:700px),(orientation:portrait) and (max-width:332px){
  #startRow #fly svg,#startRow #play svg{display:none}
 }
+
+/* A manual full-screen toggle stays out of the play controls. */
+#fitScreen{width:46px;height:46px;padding:0;color:var(--sea)}
+#pauseScreen svg{color:var(--sea)}
+#screenNotice{position:fixed;z-index:14;inset:auto auto max(18px,env(safe-area-inset-bottom)) 50%;transform:translateX(-50%);pointer-events:none;text-align:center;background:#062836f7;color:#fff;border:var(--hair);border-radius:14px;padding:12px 17px;width:max-content;max-width:88vw;font-size:15px}
+@media(max-width:460px){
+ .corner{gap:5px}
+ #manual{padding:0 10px;font-size:13px}
+ #fitScreen,#audio{width:44px;height:44px}
+ .brand{letter-spacing:.1em}
+}
+@media(max-width:356px){
+ .brand{font-size:14px;gap:5px}
+ #manual{font-size:12px;padding:0 7px}
+}
