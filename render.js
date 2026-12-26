@@ -146,14 +146,18 @@ export function graphics(canvas,buildings,biome="neon"){
  lamp.position.set(1,.9,-1)
  cabin.add(lamp,new T.HemisphereLight(0xd8f3ff,0xe6b99c,1.87))
  cabin.background=new T.Color(day?0x468c9f:0x20497a)
- lensCab.position.set(0,1.77,-1.74)
- lensCab.lookAt(0,1.58,0)
- let lastCab=-1
- function showCabin(t){
+ let lastCab=-1,cabParty=null
+ function showCabin(t,players){
    if(!cab)return
    const occupied=!!cabin.getObjectByName('Zenji')
    if(crew.hidden===occupied)crew.hidden=!occupied
    if(!occupied){lastCab=-1;return}
+   if(cabParty!==players){
+    cabParty=players;lastCab=-1
+    const little=players==='phoenix',big=players==='zenji'
+    lensCab.position.set(0,little?1.69:big?1.78:1.77,little?-1.45:big?-1.54:-1.74)
+    lensCab.lookAt(0,little?1.54:big?1.63:1.58,0)
+   }
    if(t>=lastCab&&t-lastCab<.18)return
    lastCab=t
    const w=canvas.width,h=canvas.height
@@ -197,6 +201,7 @@ export function graphics(canvas,buildings,biome="neon"){
     }
    }
    fast+=((boost?1:0)-fast)*(1-exp(-dt*4.5))
+   const solo=s.players==='zenji'||s.players==='phoenix'
    const {mode,vehicle:v}=s,portrait=clamp((1.39-aspect)*1.1)
    const pad=mode==='pad'||mode==='rocket'
    const under=s.underwater,player=mode==='drone'
@@ -207,7 +212,7 @@ export function graphics(canvas,buildings,biome="neon"){
     const radius=31+portrait*13
     cam.position.set(x+sin(yaw+s.orbit)*radius,y+8,z+cos(yaw+s.orbit)*radius)
     aim.set(x,y+1.7,z);cam.fov=67;cam.lookAt(aim);cam.updateProjectionMatrix();cam.updateMatrixWorld()
-    zenji(t,cam,s);showCabin(t)
+    zenji(t,cam,s);showCabin(t,s.players)
     space.tick(t,cam,s);fx.draw(space.orbital,cam,fast)
     return {x:0,y:0,behind:true}
    }
@@ -267,7 +272,7 @@ export function graphics(canvas,buildings,biome="neon"){
     drone.group.rotation.z+=kick*(c*b.nx-q*b.nz)*.22
     drone.group.rotation.x+=kick*(q*b.nx+c*b.nz)*.21
    }
-   if(drone.group.visible)drone.update(t,dt,boost&&player,clamp(speed/boostSpeed(s)))
+   if(drone.group.visible)drone.update(t,dt,boost&&player,clamp(speed/boostSpeed(s)),solo)
    if(pad)launch.camera(s,eye,aim)
    else if(v?.kind==='train'){
     const view=trainCamera(v,portrait)
@@ -310,6 +315,7 @@ export function graphics(canvas,buildings,biome="neon"){
       if(mode==='zenji'){
        const close=.5-.5*cos(a-(s.facing??yaw))
        back*=1-.435*close;raise*=1-.48*close;offset-=.37*close
+       if(s.players==='phoenix'&&!s.tree&&!s.swimming){back*=1-.09*close;raise-=.135;offset-=.102}
       }else if(s.orbit&&!mount&&!freighter){back*=.77;raise*=.79}
       if(mode==='zenji'&&s.swimming){raise=max(1.45,raise);offset=1.14}
      }
@@ -320,9 +326,9 @@ export function graphics(canvas,buildings,biome="neon"){
      const tilt=(Math.atan2(raise,back)*(1-high)+1.415*high)*(1-reefTilt)+1.26*reefTilt
      back=radius*cos(tilt);raise=radius*sin(tilt)
     }
-    const center=mode==='zenji'&&!s.tree?.273:0
+    const center=mode==='zenji'&&!solo&&!s.tree?.273:0
     const heading=s.facing??yaw
-    const helmX=helm?v.helmSeat[0]-(v.kind===4?.87:.675)*v.scale:0
+    const helmX=helm?v.helmSeat[0]-(solo?0:v.kind===4?.87:.675)*v.scale:0
     const cx=helm?x+c*helmX+q*v.helmSeat[2]:x-center*cos(heading)
     const cz=helm?z-q*helmX+c*v.helmSeat[2]:z+center*sin(heading)
     const cy=y+(helm?(v.floatY??y)-y:0)
@@ -398,7 +404,7 @@ export function graphics(canvas,buildings,biome="neon"){
      mirror.draw(cam,t,resolution)
    }
    waterHerd(t,cam,s)
-   showCabin(t)
+   showCabin(t,s.players)
    fx.draw(scene,cam,fast)
    // Keep touch targets anchored to their 3D objects. The HUD handles overlaps.
    for(const item of s.near){

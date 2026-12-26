@@ -7,8 +7,8 @@ export function makeDrone(T) {
   const v = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
   const q = (x=0,y=0,z=0) => new T.Quaternion().setFromEuler(new T.Euler(x,y,z));
   const white=0xf5f8ff, pearl=0xcad8ec, red=0x008b98, darkred=0x03475e, graphite=0x182032, rubber=0x080e1b, metal=0x586c85, silver=0x90a8c2;
-  const skin=0, glass=1, light=2, left=3, right=4, sticker=5, prop=6;
-  const batches=Array.from({length:7},()=>({p:[],n:[],c:[],u:[],i:[]}));
+  const skin=0, glass=1, light=2, left=3, right=4, sticker=5, prop=6, tandem=7, single=8;
+  const batches=Array.from({length:9},()=>({p:[],n:[],c:[],u:[],i:[]}));
   const palette = new Map();
   function vertex(b,pt,normal,col,u=0,w=0) {
     if (!palette.has(col)) palette.set(col,new T.Color(col));
@@ -150,11 +150,14 @@ export function makeDrone(T) {
   // Glass observation bubble and a tandem-control console on the upper deck.
   // The shallow armchair leaves the view through the rear screen open.
   hull([[-1.25,.27,.19,.38,.08],[-.86,.65,.42,.78,.12],[-.1,.72,.54,.84,.1],[.68,.63,.57,.81,.08],[1,.33,.61,.74,.06]],graphite);
-  box(.26,.836,.13,.60,.15,.67,0xb86930,.07);
-  box(-.26,.836,-.11,.49,.15,.54,0xb86930,.07);
-  box(-.26,1.004,.101,.45,.31,.095,0x483932,.042,skin,q(.12));
-  box(.26,1.032,.395,.56,.43,.14,0x5a3527,.065,skin,q(.15));
-  box(.26,1.05,.424,.45,.26,.1,graphite,.047,skin,q(.15));
+  box(.26,.836,.13,.60,.15,.67,0xb86930,.07,tandem);
+  box(-.26,.836,-.11,.49,.15,.54,0xb86930,.07,tandem);
+  box(-.26,1.004,.101,.45,.31,.095,0x483932,.042,tandem,q(.12));
+  box(.26,1.032,.395,.56,.43,.14,0x5a3527,.065,tandem,q(.15));
+  box(.26,1.05,.424,.45,.26,.1,graphite,.047,tandem,q(.15));
+  box(0,.836,-.06,.64,.15,.66,0xb86930,.07,single);
+  box(0,1.032,.21,.58,.43,.14,0x5a3527,.065,single,q(.15));
+  box(0,1.05,.239,.46,.26,.1,graphite,.047,single,q(.15));
   hull([[-1.08,.24,.4,.88,.04],[-.81,.59,.56,1.02,.08],[-.66,.55,.55,.95,.055],[-.62,.5,.56,.81,.06]],graphite);
   for(const s of [-1,1]){
     strut(v(.31*s,.77,-.51),v(.29*s,1.028,-.34),.031,metal,.026)
@@ -334,7 +337,10 @@ export function makeDrone(T) {
     };
     return m;
   }
-  mesh(geometry(skin),paint(false));
+  const lacquer=paint(false);
+  mesh(geometry(skin),lacquer);
+  const doubleSeat=mesh(geometry(tandem),lacquer),singleSeat=mesh(geometry(single),lacquer);
+  singleSeat.visible=false;
   mesh(geometry(glass),paint(true));
   function ledMaterial(id) {
     return mesh(geometry(id),new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})).material;
@@ -425,7 +431,8 @@ export function makeDrone(T) {
   for(let i=0;i<2;i++)exhaust.setMatrixAt(i,M.makeTranslation(i?.864:-.864,.048,1.914));
   const pulse=p=>.31+.69*(Math.exp(-p*p*200)+Math.exp(-Math.pow(p-.185,2)*320));
   let spin=0,thrust=0;
-  function update(t,dt,boost,speed){
+  function update(t,dt,boost,speed,solo=false){
+    doubleSeat.visible=!solo;singleSeat.visible=solo;
     const a=.55+.13*sin(t*2),b=a;
     port.color.setScalar(.17+.85*a);
     starboard.color.setScalar(.17+.85*b);

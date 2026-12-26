@@ -45,7 +45,8 @@ export const ceiling=1200
 export const boostSpeed=s=>s.mode==='carpet'?134:s.mode==='dragon'?148:s.mode==='eagle'?82:s.mode==='jet'?310:s.mode==='boat'?s.vehicle.top:110
 const pad={name:'Board rocket',x:2120,y:26,z:80}
 const lair={name:'Sky dragon',x:3408,y:2.3,z:2340,yaw:PI}
-export const nameOf=s=>s.vehicle?.name||({carpet:'Flying carpet',pad:'ZENIX rocket',rocket:'ZENIX rocket',whale:'Whale',zenji:'Zenji',drone:'Scout drone',sub:'Submarine',dolphin:'Dolphin',dragon:'Sky dragon',eagle:'Eagle',jet:'Spaceplane',orbit:'Starship'})[s.mode]||s.mode
+export const playerName=s=>s.players==='phoenix'?'Phoenix':s.players==='zenji'?'Zenji':'Zenji & Phoenix'
+export const nameOf=s=>s.vehicle?.name||({carpet:'Flying carpet',pad:'ZENIX rocket',rocket:'ZENIX rocket',whale:'Whale',zenji:playerName(s),drone:'Scout drone',sub:'Submarine',dolphin:'Dolphin',dragon:'Sky dragon',eagle:'Eagle',jet:'Spaceplane',orbit:'Starship'})[s.mode]||s.mode
 export function makeShift(cue=()=>{}){
  const s={phase:'menu',mode:'drone',t:0,free:true,builds:[],rides:createRides(buildings),boats:createBoats(),cranes:createCranes(),herds:createHerds(),near:[],places:new Set(),friends:new Set(),travel:0}
  const {ship,shipLabel,dock,truckMain,truckText,freightKey,tickTrucks,harbor,chooseTruck}=createFreight(s,take,tell,cue)

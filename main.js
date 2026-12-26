@@ -6,7 +6,7 @@ import {volcanoView} from './caldera.js'
 import {grove} from './canopy.js'
 import {animalNames} from './herds.js'
 import {registerTrees,obstacle,machinery,updateKits} from './field.js'
-import {makeShift,buildings,boostSpeed,nameOf,clamp} from './shift.js'
+import {makeShift,buildings,boostSpeed,nameOf,playerName,clamp} from './shift.js'
 import {sound} from './sound.js'
 import {pilot} from './pilot.js'
 import {ports,region,ground,coast,sea} from './geography.js'
@@ -24,6 +24,43 @@ let canvas=$('world'),engine,built,frame=0,last=0,hintUntil=0,history=read('save
 s.friends=new Set(history?.friends||[]);s.places=new Set(history?.places||[]);s.builds=history?.builds||[]
 const icons={whale:'🐋',pad:'🚀',rocket:'🚀',zenji:'👦🏻',jet:'🛩️',drone:'🛸',dragon:'🐉',eagle:'🦅',dolphin:'🐬',sub:'🤿',boat:'🚤',crane:'🏗️',orbit:'🚀',ride:'🚗',animal:'🐾',Hippo:'🦛',Tiger:'🐅',Gazelle:'🦌',Zebra:'🦓',Elephant:'🐘',Giraffe:'🦒',Jaguar:'🐆',Flamingo:'🦩',Rhino:'🦏',Ostrich:'🪶',Antelope:'🦌',Monkey:'🐒','Cargo truck':'🚛','Dump truck':'🚚','Garbage truck':'♻️','Atlas freighter':'🚢'}
 const icon=t=>t.icon||icons[t.obj?.name]||icons[t.kind]||'✨'
+// This is a display and control preference shared by new and resumed adventures.
+// Keeping it separate from the checkpoint lets a child switch mid-ride.
+const playerOptions=['zenji','phoenix','both']
+const parties={
+ zenji:{label:'Zenji',art:'Zenji smiling by the lagoon in his navy clogs.'},
+ phoenix:{label:'Phoenix',art:'Phoenix laughing by the lagoon, holding his toy hippo.'},
+ both:{label:'Both',art:$('art').getAttribute('aria-label')}
+}
+function selectPlayers(choice,persist=true){
+ if(!playerOptions.includes(choice))choice='both'
+ const previousName=playerName(s)
+ s.players=choice
+ if(s.note===previousName)s.note=playerName(s)
+ if(persist)save('players',choice)
+ document.body.dataset.players=choice
+ const name=playerName(s)
+ set('heroName',name.toUpperCase())
+ set('loadingParty','Exploring with '+name)
+ $('art').setAttribute('aria-label',parties[choice].art)
+ $('crew').setAttribute('aria-label',name+' riding'+(choice==='both'?' together':''))
+ for(const input of document.querySelectorAll('.players input'))input.checked=input.value===choice
+}
+for(const box of [$('startPlayers'),$('pausePlayers')]){
+ for(const value of playerOptions){
+  const item=document.createElement('label'),radio=document.createElement('input')
+  radio.type='radio';radio.value=value;radio.name=box.id
+  radio.onchange=()=>selectPlayers(value)
+  const visual=document.createElement('span')
+  for(const face of value==='both'?playerOptions.slice(0,2):[value]){
+   const avatar=document.createElement('i')
+   avatar.className=face;avatar.ariaHidden='true';visual.append(avatar)
+  }
+  visual.append(document.createTextNode(parties[value].label))
+  item.append(radio,visual);box.append(item)
+ }
+}
+selectPlayers(read('players','both'),false)
 let savedAt=-Infinity,guarding=false,playing=false
 // Keep one same-page history entry for the game. Leave the browser's own
 // state intact, including when this game is embedded in an app.
@@ -266,7 +303,7 @@ function activities(){
   return ()=>{game.take(kind,obj)}
  }
 
- tile('rides','Zenji & Phoenix','👦🏻',()=>{
+ tile('rides',playerName(s),'👣',()=>{
   if(s.mode==='drone'&&s.area==='Crane Harbor'&&s.z>410)game.jump({x:1285,y:10,z:397,yaw:0})
   game.take('zenji')
  })
@@ -321,6 +358,9 @@ for(const [kind,title,emoji] of [['home','Island hut','🏡'],['tree','Palm tree
 }
 function handle(k){
  if(mode==='loading')return
+ if((mode==='menu'||mode==='paused')&&(k==='PlayerNext'||k==='PlayerPrev')){
+  selectPlayers(playerOptions[(playerOptions.indexOf(s.players)+(k==='PlayerNext'?1:2))%3]);return
+ }
  if(mode==='menu'){
   if(k==='Digit7')return start('train')
   if(k==='Digit6')start('carpet')
@@ -354,6 +394,7 @@ function handle(k){
 }
 addEventListener('keydown',e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.target?.matches?.('.players input')&&(e.code==='Space'||e.code.startsWith('Arrow')))return
  if(e.target?.tagName==='BUTTON'&&(e.code==='Enter'||e.code==='Space'))return
  if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
  if(e.repeat||game.keys.has(e.code))return
@@ -447,12 +488,12 @@ function draw(){
  const markPoint=engine.render(s,frameTime)
  mark()
  const train=s.vehicle?.kind==='train'
- if(!train||s.vehicle.destination==null)set('ride',s.mode==='zenji'?'Zenji & Phoenix':nameOf(s))
+ if(!train||s.vehicle.destination==null)set('ride',nameOf(s))
  const pair=!s.tree&&(s.mode==='boat'&&!!s.vehicle?.helmSeat||s.mode==='drone'&&!s.pin||['zenji','carpet','animal','whale','dolphin','eagle','dragon'].includes(s.mode))
  show('pairView',pair)
  if(pair){
   const facing=s.mode==='zenji'?Math.cos(s.yaw+s.orbit-(s.facing??s.yaw))<-.82:s.orbit||s.portrait
-  set('viewLabel',facing?'Follow':'See us')
+  set('viewLabel',facing?'Follow':s.players==='both'?'See us':'See me')
  }
  $('hud').classList.toggle('byRail',train)
  show('trainView',train)

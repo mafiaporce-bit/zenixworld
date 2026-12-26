@@ -6,8 +6,8 @@ import {platform,obstacle,machinery} from './field.js'
 const {sin,cos,hypot,abs,max,min,atan2,exp}=Math
 const angle=(a,b)=>atan2(sin(a-b),cos(a-b))
 
-// Phoenix follows freely. He never changes Zenji's controls, collision shape
-// or saved position. Landings and ride transfers reset his short trailing arc.
+// The two brothers use the same controls, collisions and saved position.
+// When both play, Phoenix follows freely. Changes of seat reset his trail.
 export function makeCompanion(scene,day,root){
  const {group,pose}=makePhoenix(day)
  scene.add(group)
@@ -29,6 +29,17 @@ export function makeCompanion(scene,day,root){
   const yaw=s.facing??s.yaw,q=sin(yaw),c=cos(yaw)
   const tree=s.tree&&s.tree.mode!=='approach',wet=s.swimming||s.dip!=null
   const jump=abs(s.vy)>.015&&!wet
+  if(s.players==='phoenix'){
+   // Take the exact player position. No trailing, terrain snap, or collision
+   // avoidance here. The normal controller already resolved the landing.
+   walking=false
+   const kind=tree?s.tree.mode:wet?'swim':jump?'jump':'walk'
+   const speed=s.tree?.mode==='approach'?7*sin(Math.PI*s.tree.u):abs(s.speed||0)
+   const y=s.dip!=null?s.y+.23:wet?max(sea-.66,s.y+.14):s.y
+   pos.set(s.x,y,s.z);group.rotation.set(0,yaw,0)
+   pose(t,kind,speed,0,0,0,s.tree,s.actionFood)
+   return
+  }
   const dt=min(.18,max(0,t-last)),reset=!walking||t<last||t-last>.36||hypot(s.x-pos.x,s.z-pos.z)>3
   last=t;walking=true
   const speed=s.speed||0,trail=min(.25,speed*.056)
@@ -91,6 +102,13 @@ export function makeCompanion(scene,day,root){
    if(v.kind===1||v.kind===0||v.kind===10){z=-49;y+=1.3}
    if(v.kind===8||v.kind===11){z=-38;k=.9}
    if(v.kind===5)z=-40
+  }
+  if(s.players==='phoenix'){
+   // Sit directly on the driver/saddle point or at the centre of the carpet.
+   x=turn=0
+   z=m==='boat'?(v.kind===4?-8.1:-2.3):0
+   look=m==='boat'?look:0
+   if(m==='drone'||m==='carpet')k=1
   }
   group.visible=true;group.scale.setScalar(k*100)
   pos.set(x,y,z);group.rotation.set(0,turn,0)

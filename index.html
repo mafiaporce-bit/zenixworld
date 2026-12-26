@@ -44,21 +44,21 @@
  <div id="art" role="img" aria-label="Zenji and his little brother Phoenix laughing by the lagoon. Phoenix hugs his toy hippo."></div>
  <div class="brand"><svg viewBox="0 0 48 36"><path d="M7 2H46L21 26H46L40 34H1L26 10H1Z" fill="currentColor" stroke="none"/><circle cx="40" cy="17" r="4" fill="#ffd966" stroke="none"/></svg>ZENIX</div>
  <div id="hero">
-  <div class="eyebrow"><i></i>ZENJI &amp; PHOENIX<i></i></div>
+  <div class="eyebrow"><i></i><span id="heroName">ZENJI &amp; PHOENIX</span><i></i></div>
   <h1>INFINITE<br><em>WORLDS</em></h1>
-  <p>Two brothers. A little hippo. A world to explore.</p>
+  <div id="startPlayers" class="players" role="radiogroup" aria-label="Play as"></div>
   <div class="select"><button id="jungle" aria-pressed="true">☀　Jungle coast</button><button id="neon" aria-pressed="false">☾　Neon night</button></div>
   <div id="startRow">
    <button id="play" class="primary"><svg><use href="#playI"/></svg>Let’s play</button>
    <button id="railStart" title="Choose a train stop (7)">🚆 Train</button>
    <button id="fly" title="Fly to Sky Gardens (6)"><svg aria-hidden="true"><use href="#carpetI"/></svg>Flying carpet</button>
   </div>
-  <div class="quick"><button id="playZenji">👦🏻 Brothers</button><button id="hippos">🦛 Hippos</button><button id="elephant">🐘 Elephant</button><button id="wharf">🏗️ Cranes</button><button id="boats">🚤 Boats</button><button id="whales">🐋 Whale</button><button id="rocket">🚀 Rocket</button><button id="trucking">🚛 Trucks</button><button id="river">🏞️ River</button></div>
+  <div class="quick"><button id="playZenji">👣 Walk</button><button id="hippos">🦛 Hippos</button><button id="elephant">🐘 Elephant</button><button id="wharf">🏗️ Cranes</button><button id="boats">🚤 Boats</button><button id="whales">🐋 Whale</button><button id="rocket">🚀 Rocket</button><button id="trucking">🚛 Trucks</button><button id="river">🏞️ River</button></div>
   <button id="continue" hidden>Continue exploring</button>
  </div>
  <div class="corner"><button id="manual">How to play</button><button id="fitScreen" hidden aria-label="Full screen"><svg aria-hidden="true"><use href="#expandI"/></svg></button><button id="audio" aria-label="Toggle sound"><svg><use href="#soundI"/></svg></button></div>
 </section>
-<div id="loading" hidden><div class="spinner"></div><b>Exploring with Zenji &amp; Phoenix</b><small id="loadingText">Getting the islands ready…</small></div>
+<div id="loading" hidden><div class="spinner"></div><b id="loadingParty">Exploring with Zenji &amp; Phoenix</b><small id="loadingText">Getting the islands ready…</small></div>
 <div id="hud" hidden>
  <div id="controls"></div>
  <div id="top">
@@ -122,13 +122,16 @@
  </section>
  <section class="panel" id="paused" hidden>
   <header><h2>Take a break</h2><button class="x dismiss" aria-label="Resume"><svg><use href="#closeI"/></svg></button></header>
-  <p id="journal"></p><button class="primary dismiss">Keep playing</button>
+  <p id="journal"></p>
+  <div class="playerTitle" id="playersTitle">Play as</div>
+  <div id="pausePlayers" class="players" role="radiogroup" aria-labelledby="playersTitle"></div>
+  <button class="primary dismiss">Keep playing</button>
   <div class="grid"><button id="guide">Controls</button><button id="quiet">Sound on</button><button id="music">Music on</button><button id="fidelity">Auto detail</button><button id="restart">Crane Harbor</button><button id="build">Build & plant</button><button id="home">Main menu</button><button id="pauseScreen" hidden><svg aria-hidden="true"><use href="#expandI"/></svg><span>Full screen</span></button></div>
  </section>
  <section class="panel" id="help" hidden>
   <header><h2>How to play</h2><button class="x dismiss" aria-label="Close"><svg><use href="#closeI"/></svg></button></header>
   <div class="tips">
-   <div>🦛<p><b>Meet the brothers</b>Tap Brothers to walk with Zenji and Phoenix. Try Elephant or Flying carpet for a ride together. Tap See us or press C to see their faces, then Follow to look ahead again. Phoenix carries his hippo on his back when he needs both hands.</p></div>
+   <div>🦛<p><b>Choose who plays</b>Pick Zenji, Phoenix or Both. Tap Walk to explore on foot, or choose any ride. You can change who plays from Pause and keep your spot. Tap See me or See us to look back, then Follow to look ahead.</p></div>
    <div>🚆<p><b>Island train</b>Choose Train in Switch or press 7. Open Stations with Space and choose a stop using the arrows and Enter. Try the full loop for both tunnels. Use W or S to drive, Shift to boost, B to stop and C for the cab. Press L to get off at a station.</p></div>
    <div>✨<p><b>Flying carpet</b>Press 6 for Sky Gardens or find Flying carpet in Switch. Tilt the stick or drag to climb, dive and turn. Try diagonals! Use WASD or arrows on a keyboard. Hold Boost for speed, tap Hover to stop or Cruise to glide (Space). Press I to change scenery or C to look back.</p></div>
    <div>🕹️<p><b>Move freely</b>Use the left stick or WASD. Swipe sideways to turn. Swipe up or down and hold to fly higher or lower. Arrow keys work too.</p></div>
@@ -136,17 +139,17 @@
    <div>🏗️<p><b>Take control</b>Tap a floating icon near a crane, boat or animal. Space chooses the highlighted action. Tap Drone or press V to fly again.</p></div>
    <div>🚤<p><b>Take the helm</b>Push up to go. Let go to coast. Pull back to slow down and reverse. Swipe sideways to steer.</p></div>
    <div>🌋<p><b>Volcano Island</b>Choose Volcano Island from Switch or the World Map. Fly above the lava lake, follow the glowing channels and touch down on the rim.</p></div>
-   <div>🌴<p><b>Monkey Grove</b>Choose Switch → Monkey Grove to explore as Zenji, or Monkey for a ride. Tap a tree to climb, pick fruit or leaves, then swing to a nearby branch. A long leap lands you on the ground. Swipe to look around. Use I, O and U for the matching actions and Space to jump down.</p></div>
+   <div>🌴<p><b>Monkey Grove</b>Choose Switch → Monkey Grove to explore on foot, or Monkey for a ride. Tap a tree to climb, pick fruit or leaves, then swing to a nearby branch. A long leap lands you on the ground. Swipe to look around. Use I, O and U for the matching actions and Space to jump down.</p></div>
    <div>🌱<p><b>Snacks and jumps</b>Tap Eat grass to walk to the nearest patch. Steer to cancel. Near a tree, choose the fruit button or tap the tree to climb. Giraffes can reach leafy branches. Press J to jump on foot or with a jumping animal.</p></div>
    <div>🌉<p><b>Island roads</b>Choose Bridges in Switch or while driving. Trucks can drop off a bridge or pier. Press R to return to the road. Use the nearby ride buttons to change seats. In the submarine, tap a whale or press N to ride it.</p></div>
-   <div>🐋<p><b>Dive together</b>Tap a whale or its icon to ride underwater. Tap Surface, press J or swipe up to come up early. Tap Ashore or press L to walk along the beach. Use Ride whale (N) near the water to ride again. Dive again with J. Zenji and animal riders surface after 30 seconds.</p></div>
+   <div>🐋<p><b>Dive together</b>Tap a whale or its icon to ride underwater. Tap Surface, press J or swipe up to come up early. Tap Ashore or press L to walk along the beach. Use Ride whale (N) near the water to ride again. Dive again with J. Swimmers and animal riders surface after 30 seconds.</p></div>
    <div>🚀<p><b>Fly to space</b>Choose Rocket or fly to Starfall Cay, board the rocket and press Launch. Press C to look down the rocket during flight. In orbit, steer with the stick or WASD.</p></div>
    <div>📦<p><b>Stack cargo</b>Use the stick to turn and reach. Swipe up or down to move the hook. Tap Lift, move to the outlined bay and tap Place. Stack here (K) adds one container to the highlighted pile, up to six high.</p></div>
    <div>🚢<p><b>From ship to truck</b>Choose Cranes. Tap Dock ship and Load ship (T). Choose To Sunbird (I) to cross. Tap Use crane, then To truck (H) to put a container on a truck. Drive straight ahead to explore the island.</p></div>
    <div>🚛<p><b>Take your truck along</b>In a truck, call or dock Atlas first. Tap Board ship (B) to use the ramp. Undock (U) to steer or choose the other port. When docked, tap Drive off. Atlas holds 12 containers and one truck.</p></div>
-   <div>🏞️<p><b>Wade in Palm River</b>Walk in the green shallows. Yellow warns that the water is getting deeper. Zenji and his animals swim at the surface. Dive only when you choose to, then tap Surface to come up.</p></div>
+   <div>🏞️<p><b>Wade in Palm River</b>Walk in the green shallows. Yellow warns that the water is getting deeper. You and the animals swim at the surface. Dive only when you choose to, then tap Surface to come up.</p></div>
    <div>🌏<p><b>Go anywhere</b>Open the map with M, choose a place and tap Go here. Switch or X lets you pick a new adventure. Try the cave on Dragon Island.</p></div>
-   <div>👦🏻<p><b>Play as Zenji</b>Press Z to walk or swim. Swipe sideways or use Q and E to circle Zenji while he walks. C switches between front and back. Press J to jump or dive, even beside a ride. Hold Boost or Shift for speed. Escape pauses the world.</p></div>
+   <div>👦🏻<p><b>Walk and swim</b>Press Z to walk or swim. Swipe sideways or use Q and E to look around while you walk. C switches between front and back. Press J to jump or dive, even beside a ride. Hold Boost or Shift for speed. Escape pauses the world.</p></div>
   </div>
   <button class="primary dismiss">Got it</button>
  </section>

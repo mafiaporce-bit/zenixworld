@@ -325,6 +325,10 @@ function contactShadow(day){
 export function makePhoenix(day=true){
  const group=new T.Group(),{mesh,joints}=phoenixMesh(),shadow=contactShadow(day)
  group.name='Phoenix';group.add(mesh,shadow)
+ // The skeleton is detached, in centimetres. Keep the free palm available
+ // to the orchard in the same world space as the visible skinned mesh.
+ const hand=new T.Object3D()
+ hand.name='Phoenix hand';group.add(hand)
  const {Hips:hips,Spine:spine,Head:head}=joints
  const limbs=['R','L'].map((s,i)=>({
   side:i?1:-1,eye:joints['Eye.'+s],arm:joints['Shoulder.'+s],elbow:joints['Elbow.'+s],wrist:joints['Hand.'+s],
@@ -362,17 +366,41 @@ export function makePhoenix(day=true){
   left.elbow.quaternion.copy(armRest).multiply(grip)
   left.wrist.quaternion.copy(grip).invert().multiply(leftWrist)
  }
+ function reachFor(food,t,move){
+  const u=(t-food.start)/(food.until-food.start)
+  if(!(u>=0&&u<1))return
+  const grass=food.type==='grass',f=smooth(5*u)*smooth(5-5*u)
+  const reach=1-smooth((u-.51)*3.6),squat=grass?reach*f*(1-move):0
+  function aim(b,x,y,z,w=f){
+   const r=b.rotation
+   r.set(r.x+(x-r.x)*w,r.y+(y-r.y)*w,r.z+(z-r.z)*w)
+  }
+  hips.position.y-=36.5*(1-cos(squat*1.04));hips.position.z+=4.3*squat
+  aim(spine,grass?-.04-1.17*reach*(1-move):.11*reach,-.115,-.08)
+  aim(head,grass?-.13:.158*reach-.13,.121,.06)
+  const {arm,elbow,wrist}=limbs[0]
+  aim(arm,.61+reach*(grass?.64:1.42),-.12,grass?-.39:-.57)
+  aim(elbow,1.62-1.45*reach,.09,.43)
+  aim(wrist,.23,.51,.25)
+  for(const {side,thigh,knee,ankle} of limbs){
+   aim(thigh,1.04,0,.24*side,squat)
+   aim(knee,-2.08,0,0,squat)
+   aim(ankle,1.04,-side*.21,-side*.24,squat)
+  }
+ }
  let last=0,cycle=0
- function pose(t,kind='walk',speed=0,bank=0,pitch=0,look=0){
+ function pose(t,kind='walk',speed=0,bank=0,pitch=0,look=0,tree,food){
   const carpet=kind==='carpet',seat=kind==='seat',surf=kind==='surf'
   const ride=seat||carpet||kind==='saddle'||surf
-  const swim=kind==='swim',jump=kind==='jump',climb=kind==='climb'
+  const swim=kind==='swim',jump=kind==='jump'||kind==='fall'||kind==='down',climb=kind==='climb'
+  const vine=kind==='swing',perch=kind==='perch'
+  const u=tree?.u||0,hold=smooth(u*9)*smooth((1-u)*8),kick=-cos(PI*u)
   const pace=abs(speed),move=smooth(pace/1.02),run=smooth((pace-1.47)/2.5)
   const dt=clamp((t-last)*12)/12
   last=t;cycle=(cycle+dt*(swim?4.3+move*2.17:tau*(.81+.81*move+1.16*run)))%tau
   const phase=sin(cycle),breath=sin(t*2.82+.33),sway=sin(t*1.31)
   const still=(1-move)*sway,wind=sin(t*3.81)
-  shadow.visible=!ride&&!swim&&!jump&&!climb
+  shadow.visible=!ride&&!swim&&!jump&&!climb&&!perch&&!vine
   hips.position.set(0,42,0);hips.rotation.set(0,0,0)
   spine.scale.y=1+.008*breath
   if(ride){
@@ -382,7 +410,13 @@ export function makePhoenix(day=true){
   }else if(swim){
    hips.position.y=42+1.3*sin(cycle*2)
    spine.rotation.set(-.32-.23*move,.21*phase,.107*cos(cycle))
+  }else if(vine){
+   spine.rotation.set(.14*kick,.025*sin(PI*u),.033*cos(u*tau))
+  }else if(perch){
+   hips.position.y=40.3
+   spine.rotation.set(-.077,.053*sway,.04*sway)
   }else if(jump||climb){
+   if(climb&&tree)hips.position.z=-hold*(23+24*tree.to.s)
    spine.rotation.set(climb?-.28:-.12,.075*phase,.05*cos(cycle))
   }else{
    const land=.5-.5*cos(2*cycle)
@@ -417,6 +451,19 @@ export function makePhoenix(day=true){
      knee.rotation.set(seat?-1.195:-1.26,0,seat?0:-side*.58)
      ankle.rotation.set(-.12,-side*.23,seat?0:-side*.36)
     }
+   }else if(vine){
+    arm.rotation.set(2.61-.19*kick,0,.05*side)
+    elbow.rotation.set(.19,-side*.02,-.71*side)
+    wrist.rotation.set(.11,side*.68,-side*.25)
+    thigh.rotation.set(.27+.71*kick+side*.25,0,side*.16)
+    knee.rotation.set(-.82-.35*sin(PI*u)-side*.3,0,0)
+    ankle.rotation.set(-.35,-.14*side,-.1*side)
+   }else if(perch){
+    arm.rotation.set(.044,0,side*.87+.12*sway)
+    elbow.rotation.set(.25,-side*.24,-side*.14)
+    thigh.rotation.set(.27,0,.16*side)
+    knee.rotation.set(-.55,0,0)
+    ankle.rotation.set(.27,-.22*side,-.16*side)
    }else if(swim||jump||climb){
     arm.rotation.set(swim?.78+.78*swing:climb?1.83+.55*rise:-side*.51,0,
       side*(swim?1.06+.64*rise:climb?.31:.89))
@@ -446,8 +493,18 @@ export function makePhoenix(day=true){
     ankle.rotation.set(tilt-hip+flex,-side*.146,-spread)
    }
   }
-  hug(t,climb||swim,giggle)
+  if(food&&(perch||kind==='walk'))reachFor(food,t,move)
+  hug(t,climb||vine||swim,giggle)
   hips.updateMatrixWorld(true)
+  if(vine){
+   // Place both palms on the shared vine despite the shorter arm span.
+   local.set(0,0,0)
+   for(const {wrist,side} of limbs)local.add(hand.position.set(-side*1.2,-4.2,-.32).applyMatrix4(wrist.matrixWorld))
+   hips.position.addScaledVector(local,-.5*hold)
+   hips.position.y+=hold*tree.grip*100
+   hips.updateMatrixWorld(true)
+  }
+  hand.position.set(1.2,-4.2,-.32).applyMatrix4(limbs[0].wrist.matrixWorld).multiplyScalar(.01)
  }
  pose(0)
  return {group,pose}

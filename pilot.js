@@ -228,6 +228,9 @@ export function pilot(game, handler){
     else if(hit(15)||hit(13))handler('Next')
     return
    }
+   if((mode==='menu'||mode==='paused')&&(hit(12)||hit(13))){
+    handler(hit(12)?'PlayerPrev':'PlayerNext');return
+   }
    if(mode==='menu'&&!help&&hit(2)){handler('KeyF');return}
    if(hit(9)){handler(help?'Escape':mode==='play'?'Escape':'Enter');return}
    if(help||mode!=='play'){

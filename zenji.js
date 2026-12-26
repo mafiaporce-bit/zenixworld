@@ -1,6 +1,7 @@
 import {makeCompanion} from './companion.js'
 import {dressClog} from './clogs.js'
 import {skeleton,surfaces} from './zenjiArt.js'
+import {sea} from './geography.js'
 import {animalSeat} from './herds.js'
 import * as T from './three.js'
 
@@ -14,6 +15,7 @@ export function makeZenji(scene,day,craft,cabin){
  const root=new T.Group()
  scene.add(root);root.name='Zenji';root.visible=false;root.scale.setScalar(.01)
  const brother=makeCompanion(scene,day,root)
+ const together=s=>s.players!=='phoenix'&&s.players!=='zenji'
  function group(parent,x=0,y=0,z=0){
   const g=new T.Group();parent.add(g);g.position.set(x,y,z);return g
  }
@@ -321,8 +323,11 @@ export function makeZenji(scene,day,craft,cabin){
   if(anchor.parent!==scene)scene.add(anchor)
   if(root.parent!==anchor)anchor.add(root)
   anchor.position.set(s.x,s.y,s.z);anchor.rotation.set(pitch,s.yaw,bank,'YXZ')
-  root.position.set(.322,0,.412);root.rotation.set(0,0,0);root.scale.setScalar(.0157)
+  if(together(s))root.position.set(.322,0,.412)
+  else root.position.set(0,0,.12)
+  root.rotation.set(0,0,0);root.scale.setScalar(.0157)
   shadow.visible=spray.visible=saddle.visible=life.visible=false
+  if(!body.visible)return
   body.position.set(0,8.11+.15*wind,0)
   const lean=-.082-.214*pace-.17*pitch+.016*breath
   torso.rotation.set(lean,.08*sin(t*1.77)+bank*.24,.024*cos(2.36*t)-bank*.28)
@@ -347,7 +352,7 @@ export function makeZenji(scene,day,craft,cabin){
  }
  function mount(t,s,inside=false){
   if(s.mode==='carpet')return flySilk(t,s)
-  const v=s.vehicle,m=s.mode
+  const v=s.vehicle,m=s.mode,pair=together(s)
   const helm=m==='boat',pilot=m==='drone'||helm,whale=m==='whale',surf=whale||m==='dolphin',fly=m==='eagle'||m==='dragon'
   let parent=scene,k=1,wide=0
   if(helm){
@@ -358,7 +363,7 @@ export function makeZenji(scene,day,craft,cabin){
     anchor.quaternion.copy(frame.quaternion);k=1.7*v.scale
   }else if(pilot){
     parent=inside?cabin:craft
-    anchor.position.set(0,.92,.105)
+    anchor.position.set(0,.92,inside||pair?.105:-.06)
     anchor.rotation.set(0,0,0)
     k=1.61
   }else if(m==='animal'){
@@ -393,9 +398,11 @@ export function makeZenji(scene,day,craft,cabin){
   root.position.set(0,0,0);root.rotation.set(0,0,0)
   if(m==='animal'&&v.kind===0)k=min(k,1.203*v.scale)
   // Split the two riders across the original saddle centre.
-  if(m==='animal'||fly)root.position.z=k*.225
-  else if(surf)root.position.z=k*(whale?.245:.21)
-  else if(m==='drone')root.position.set(.261,0,.038)
+  if(pair){
+   if(m==='animal'||fly)root.position.z=k*.225
+   else if(surf)root.position.z=k*(whale?.245:.21)
+   else if(m==='drone')root.position.set(.261,0,.038)
+  }
   root.scale.setScalar(k*.01)
   const hippo=m==='animal'&&v.kind===0
   pad.visible=!hippo;contour.visible=hippo
@@ -405,10 +412,12 @@ export function makeZenji(scene,day,craft,cabin){
   const breath=sin(t*2.51),look=sin(t*1.27+.65)
   const w=m==='animal'?(v.kind===8?.728:v.kind===7?.91:v.kind===10?1.23:1):1
   saddle.scale.set(w,1,1)
-  pad.scale.z=contour.scale.z=1.66
-  pad.position.z=contour.position.z=-19.7
+  pad.scale.z=contour.scale.z=pair?1.66:1
+  pad.position.z=contour.position.z=pair?-19.7:0
+  pillion.visible=pair
   pillion.scale.z=m==='animal'?(v.kind<2||v.kind===10?1.12:v.kind===8||v.kind===11?.87:1):1
-  shadow.visible=spray.visible=false;saddle.visible=!pilot&&!surf;life.visible=surf||helm
+  shadow.visible=spray.visible=false;saddle.visible=!pilot&&!surf;life.visible=body.visible&&(surf||helm)
+  if(!body.visible)return
   body.position.set(.72*motion*cos(phase),pilot?helm?1.22:2.5:surf?6:14+.76*bob,helm?(v.kind===4?-8.1:-2.3):0)
   const lean=pilot?helm?-.16:-.094:whale?-.29:surf?-.67:fly?-.22:hippo?-.098+.055*(v.wet||0):-.132
   torso.rotation.set(lean-.08*motion+.043*bob+.009*breath,.03*sin(phase)*motion+.017*look,-.055*motion*cos(phase)+.019*sin(t*1.17))
@@ -539,8 +548,23 @@ export function makeZenji(scene,day,craft,cabin){
    aim(ankle,1.01,-side*.23,-.25*side,bend)
   }
  }
+ function splash(t,moving){
+  for(let i=0;i<beads.count;i++){
+   const q=(t*(1.19+.68*moving)+i*.618)%1,angle=i*2.4+q*.66
+   const radius=21+q*(16+11*moving)
+   drop.position.set(cos(angle)*radius,q*(1-q)*(17+51*moving)*(.67+.31*cos(i*3.8)),sin(angle)*radius+q*41*moving)
+   drop.scale.setScalar((.76+.48*sin(i*7))*sin(q*PI)*1.5)
+   drop.scale.y*=1.65;drop.updateMatrix();beads.setMatrixAt(i,drop.matrix)
+  }
+  beads.instanceMatrix.needsUpdate=true
+ }
  const seated={mode:'drone',portrait:false,bank:0,pitch:0,speed:0}
  return function pose(t,cam,s){
+  // The mount and saddle are shared even when Zenji stays home. The shadow
+  // pass checks each mesh's immediate joint, so hide the whole rig together.
+  const zenji=s.players!=='phoenix',phoenix=s.players!=='zenji'
+  if(body.visible!==zenji)for(const joint of bones)joint.visible=zenji
+  if(!phoenix)brother.hide()
   const riding=s.mode==='boat'&&!!s.vehicle?.helmSeat||['animal','drone','dragon','dolphin','eagle','whale','carpet'].includes(s.mode)
   root.visible=s.mode==='zenji'||riding
   const dt=min(.08,max(0,t-previous));previous=t
@@ -549,26 +573,34 @@ export function makeZenji(scene,day,craft,cabin){
   if(!root.visible){
    if(!cabin){brother.hide();return}
    root.visible=true
+   seated.players=s.players
    seated.speed=s.speed||0
    seated.bank=s.bank||0
    seated.pitch=s.pitch||0
    mount(t,seated,true)
-   brother.ride(t,seated)
+   if(phoenix)brother.ride(t,seated)
    return
   }
   if(riding){
    mount(t,s)
-   if(root.visible)brother.ride(t,s)
+   if(root.visible&&phoenix)brother.ride(t,s)
    else brother.hide()
    return
   }
-  brother.onFoot(t,s)
+  if(phoenix)brother.onFoot(t,s)
   if(root.parent!==scene)scene.add(root)
   root.scale.setScalar(.01);saddle.visible=life.visible=false
+  pad.visible=contour.visible=pillion.visible=false
   root.position.set(s.x,s.y,s.z);root.rotation.set(0,s.facing??s.yaw,0)
   const tree=s.tree,swim=s.swimming&&!tree
   const pace=tree?.mode==='approach'?7*sin(PI*tree.u):abs(s.speed||0)
   const moving=soft(pace/1.17),run=soft((pace-1.65)/2.53),sprint=soft((pace-4.27)/4.55)
+  spray.visible=!!swim&&s.dip==null
+  if(spray.visible){
+   spray.position.y=zenji?92:(sea-s.y)*100
+   splash(t,moving)
+  }
+  if(!zenji){shadow.visible=false;root.visible=spray.visible;return}
   const jump=!swim&&abs(s.vy)>.01
   cycle+=dt*(swim?3.4+moving*2.15:tau*(.73+.61*moving+1.17*run+.41*sprint))
   const phase=sin(cycle),breath=sin(t*2.53),bounce=moving*(.5-.5*cos(2*cycle))
@@ -600,7 +632,6 @@ export function makeZenji(scene,day,craft,cabin){
     -.81*(body.rotation.y+torso.rotation.y)+.081*sin(t*.91)*(1-.78*moving)+lookY,
     .023*sin(1.6*t)-.049*shift+.029*interest-.018*moving*cos(cycle-.09))
   shadow.visible=!tree&&!swim&&!jump
-  spray.visible=!!swim
   for(const {side,arm,elbow,hand,thigh,shin,ankle} of limbs){
    const stride=side*phase,back=side*cos(cycle),recover=max(0,back)
    let lift=moving*(.38+.36*run)*stride
@@ -641,15 +672,5 @@ export function makeZenji(scene,day,craft,cabin){
   flex(s.actionFood ? .67:.093+.021*sin(2.19*t)+.228*moving+.249*run)
   groundContact.visible=shadow.visible
   if(groundContact.visible)footprints()
-  if(swim){
-   for(let i=0;i<beads.count;i++){
-    const q=(t*(1.19+.68*moving)+i*.618)%1,angle=i*2.4+q*.66
-    const radius=21+q*(16+11*moving)
-    drop.position.set(cos(angle)*radius,q*(1-q)*(17+51*moving)*(.67+.31*cos(i*3.8)),sin(angle)*radius+q*41*moving)
-    drop.scale.setScalar((.76+.48*sin(i*7))*sin(q*PI)*1.5)
-    drop.scale.y*=1.65;drop.updateMatrix();beads.setMatrixAt(i,drop.matrix)
-   }
-   beads.instanceMatrix.needsUpdate=true
-  }
  }
 }

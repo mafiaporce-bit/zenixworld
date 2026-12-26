@@ -22,6 +22,10 @@ export function software(canvas,buildings,biome='neon') {
   const c=canvas.getContext('2d',{alpha:false})
   const {sin,cos,abs,min,max,PI}=Math, cyan='#67f8ff',red='#ff1748',white='#edf7ff',navy='#081028'
   let W,H,F,D,Y,X,Z,A,B,eye,t,roll=0,zoom=1,base=null
+  // Read the choice once per frame so changing the crew also updates the
+  // riders drawn by the carpet, train and other vehicle callbacks.
+  let together=true,phoenixOnly=false
+  const phoenixScale=.84
   function resize() {
     W=canvas.clientWidth||innerWidth; H=canvas.clientHeight||innerHeight
     D=min(1.5,window.devicePixelRatio||1,1650/W)
@@ -1157,19 +1161,21 @@ export function software(canvas,buildings,biome='neon') {
       oval(14.76,y+12.66,1.95,1.54,'#ffbc96')
     })
   }
-  function walkingPair(s){
+  function walkers(s){
     const face=!!(s.tree?.mode==='perch'||cos(s.yaw+s.orbit-(s.facing??s.yaw))<0||s.portrait)
+    if(!together&&!phoenixOnly)return walker(s,face,false)
     const step=min(1,abs(s.speed||0)/3)
-    const drift=step*(10+1.88*sin(t*4.78))
+    const drift=together?step*(10+1.88*sin(t*4.78)):0
     const side=face?1:-1
     // A half-step behind, on Zenji's left. Scale about the actual waterline
     // rather than the feet so neither head drops below the water.
     const water=s.swimming?90:min(89,(s.waterDepth||0)*116)
-    const size=.784+(face?-1:1)*step*.026
+    const size=together?.784+(face?-1:1)*step*.026:phoenixScale
     const offset=min(0,80*size-water)
-    const x=side*(s.tree?42:53+3*sin(t*1.49)*step)
+    const x=together?side*(s.tree?42:53+3*sin(t*1.49)*step):0
     const y=(face?-drift:drift)+(s.swimming?-90*(1-size):offset)
     const phoenix=()=>card(x,y,size,()=>walker(s,face,true,false,size))
+    if(phoenixOnly)return phoenix()
     if(face)phoenix()
     walker(s,face,false)
     if(!face)phoenix()
@@ -1210,7 +1216,7 @@ export function software(canvas,buildings,biome='neon') {
       if(little&&h===hand)continue
       if(['climb','swing'].includes(s.tree?.mode)){
        const up=s.tree.mode==='swing'
-       childArm(h,24*h,-97,up?h*5:h*21,up?-133:-110+19*sin(10*t)*h,false,little);continue
+       childArm(h,24*h,-97,up?(phoenixOnly?0:h*5):h*21,up?-133:-110+19*sin(10*t)*h,false,little);continue
       }
       const wave=s.swimming?30+11*sin(t*3+h):min(15,air*2.28)
       childArm(h,h*(17+.28*wave),-69+u*h*3-wave*.49,h*(17.96+.63*wave),-52.83+u*h*7.34-wave,false,little)
@@ -1234,6 +1240,7 @@ export function software(canvas,buildings,biome='neon') {
   }
   function seated(s,x,y,k,side=false){
     const face=!!(s.portrait||s.orbit)
+    if(!together)return passenger(face,x,y,k*(phoenixOnly?phoenixScale:1),side,phoenixOnly)
     const left=face?1:-1
     const step=side?16.5:14
     const phoenix=()=>passenger(face,x+(side?1:left)*step*k,y+(side?.55:5.6*left)*k,k*.79,side,true)
@@ -1278,13 +1285,22 @@ export function software(canvas,buildings,biome='neon') {
       c.beginPath();c.roundRect(-w/2,-h/2,w,h,min(w,h)*.17);c.clip()
       rect(-w/2,-h/2,w,h,grad(-h/2,h/2,'#1d4256','#0b1b32'))
       const top=-h*.47
-      passenger(face,-side*18*k,top+68*k,k,false,false)
-      passenger(face,side*11*k,top+63.5*k,k*.84,false,true)
+      if(together){
+        passenger(face,-side*18*k,top+68*k,k,false,false)
+        passenger(face,side*11*k,top+63.5*k,k*phoenixScale,false,true)
+      }else{
+        const size=min(w/68,h/53)
+        passenger(face,0,top+(phoenixOnly?63.5:68)*size,size*(phoenixOnly?phoenixScale:1),false,phoenixOnly)
+      }
       rect(-w/2,-h/2,w,h,grad(-h/2,h/2,'#9fe8ff39','#52def605','#13283932'))
       beam(-w*.45,-h*.36,-w*.17,-h*.36,'#b2efff7b',h*.04)
     })
   }
   function carpetRider(face,bank,pitch,pace){
+    if(!together){
+      oval(0,.5,33,10,'#180a2866')
+      return card(0,-3.5,phoenixOnly?1.16:1.38,()=>onCarpet(face,bank,pace,phoenixOnly))
+    }
     const side=face?1:-1
     // Offset the tandem seats across the silk to leave both faces in view,
     // including when the camera reverses or the rug banks steeply.
@@ -2125,7 +2141,7 @@ export function software(canvas,buildings,biome='neon') {
     const r=min(W*.0022,H*.0022)
     const v=s.vehicle
     if(mode==='zenji'){
-      card(W*.5,H*walkY(),min(W,H)*(s.orbit?.0031:.00243),()=>walkingPair(s))
+      card(W*.5,H*walkY(),min(W,H)*(s.orbit?.0031:.00243),()=>walkers(s))
     }else if(mode==='boat'||mode==='ride'||mode==='animal'){
       if(v.truck===true){
         const angle=s.orbit||.4*(1-min(1,abs(v.speed)/4))
@@ -2246,6 +2262,8 @@ export function software(canvas,buildings,biome='neon') {
   }
   function render(s){
     t=s.t
+    phoenixOnly=s.players==='phoenix'
+    together=!phoenixOnly&&s.players!=='zenji'
     const carpet=s.mode==='carpet'
     roll=carpet?(s.orbit||s.portrait?-1:1)*(s.bank||0)*(still?.055:.29):0
     zoom=cos(roll)+abs(sin(roll))*max(W/H,H/W)
@@ -2271,7 +2289,8 @@ export function software(canvas,buildings,biome='neon') {
      const r=s.tree,ax=W*.5,ay=H*(s.mode==='zenji'?walkY():.732)
      if(r.mode==='swing'){
       const v=project(r.anchor.x,r.anchor.y,r.anchor.z)
-      beam(ax,ay-min(W,H)*.318,v.x,v.y,'#66972e',5)
+      const reach=phoenixOnly&&s.mode==='zenji'?phoenixScale*(s.orbit?.0031:.00243)*133:.318
+      beam(ax,ay-min(W,H)*reach,v.x,v.y,'#66972e',5)
      }else if(r.mode==='perch'||r.mode==='climb'){
       const v=project(r.to.crown.x,r.to.crown.y-.28,r.to.crown.z)
       if(r.mode==='perch')beam(v.x,v.y,ax+Math.sign(ax-v.x)*28,ay+4,'#804929',14)

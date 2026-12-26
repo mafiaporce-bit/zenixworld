@@ -85,7 +85,10 @@ export function makeCanopyArt(scene,day){
    }
   }
   if(food&&time<food.until){
-   if(s.mode==='zenji'&&!socket)socket=scene.getObjectByName('Zenji hand')
+   if(s.mode==='zenji'){
+    const handName=s.players==='phoenix'?'Phoenix hand':'Zenji hand'
+    if(socket?.name!==handName)socket=scene.getObjectByName(handName)
+   }
    if(socket&&s.mode==='zenji')socket.getWorldPosition(hand)
    else {
     const v=s.vehicle,head=v?.profile?.[0],low=food.type==='grass'
