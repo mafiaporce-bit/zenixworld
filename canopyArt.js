@@ -87,7 +87,12 @@ export function makeCanopyArt(scene,day){
   if(food&&time<food.until){
    if(s.mode==='zenji'&&!socket)socket=scene.getObjectByName('Zenji hand')
    if(socket&&s.mode==='zenji')socket.getWorldPosition(hand)
-   else hand.set(s.x-sin(s.yaw)*1.12,s.y+(s.vehicle?.aim||.9),s.z-cos(s.yaw)*1.12)
+   else {
+    const v=s.vehicle,head=v?.profile?.[0],low=food.type==='grass'
+    const reach=head?-head[0]+head[1]*.45:1.12
+    const level=low?.31:v?.kind===5?v.height*.82:v?.aim||.9
+    hand.set(s.x-sin(s.yaw)*reach,s.y+level,s.z-cos(s.yaw)*reach)
+   }
    const u=min(1,(time-food.start)/.7),p=food.origin,scale=min(1,(food.until-time)*4)
    hand.lerp(p,1-u);hand.y+=.51*sin(PI*u)
    if(food.type==='leaves'||food.type==='grass')for(let j=0;j<5;j++)dot(leaves,hand.x,hand.y,hand.z,.135,.34*scale,.4,0x89ce32,j*2.4,.68)

@@ -1,3 +1,4 @@
+import {volcano,volcanoSample,volcanoView} from './caldera.js'
 // Nova archipelago. One metre per world unit. North is negative Z.
 import {terminalAt} from './freightRoad.js'
 export const sea=-4, edge=32000
@@ -52,7 +53,8 @@ export const islands=[
  ['Seastar',7710,14400,2580,2290,384],['Horizon',17400,13900,2770,1890,470],
  ['Oasis',25830,12130,1710,2880,542],['Southern Cross',22100,25540,3880,3610,556],['Starfall Cay',2120,80,199,182,8],
  ['Rain Coast',14060,22800,2200,2930,327],
- ['Sunbird Island',1040,1470,175,163,11]
+ ['Sunbird Island',1040,1470,175,163,11],
+ [volcano.name,volcano.x,volcano.z,volcano.rx,volcano.rz,335]
 ].map(([name,x,z,rx,rz,h],i)=>({name,x,z,rx,rz,h,seed:1.716*i+.35,r:min(rx,rz)}))
 
 // The capital has a rounded coastline, with a wide leeward beach to the east.
@@ -129,6 +131,7 @@ export function mainlandHeight(x,z,d){
 }
 export function islandHeight(b,x,z,d){
  if(d<=0)return sea-shelfDepth(-d)
+ if(b.name===volcano.name)return volcanoSample(x,z)
  if(b.name==="Starfall Cay")return sea+8*smooth(d/64)
  const beach=min(b.r*.22,48),u=(x-b.x)/b.r,v=(z-b.z)/b.r,k=b.seed
  const ramp=smooth((d-beach*.6)/(b.r*.67))
@@ -178,9 +181,11 @@ export const ports=[
  {name:'Starfall Cay',icon:'🚀',x:2152,z:164,y:35,yaw:.365},
  {name:'Coral Garden',icon:'🪸',x:1232,z:274,y:34,yaw:0},
  {name:'Sunbird Port',icon:'⚓',x:1332,z:1558,y:32,yaw:.34},
- {name:'Palm River',icon:'🏞️',x:1078,z:riverZ(1078),yaw:-1.25,y:23}
+ {name:'Palm River',icon:'🏞️',x:1078,z:riverZ(1078),yaw:-1.25,y:23},
+ volcanoView
 ]
 export function region(x,z){
+ if(hypot(x-volcano.x,z-volcano.z)<1160)return volcano.name
  const port=terminalAt(z)
  if(x>=(port.id?1070:1090)&&x<=1240&&abs(z-port.lane)<=7.5)return port.name
  if(x>=1220&&x<=1385&&z>=1412&&z<=1601)return 'Sunbird Port'

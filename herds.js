@@ -72,6 +72,7 @@ export function animalGround(x,z,b){
     b=island;break
    }
  }
+ if(b?.name==='Volcano Island')return ground(x,z)
  return b?(surfaces.get(b)||floorMesh(b))(x,z):ground(x,z)
 }
 // Footprints follow the skull, ribs and hindquarters rather than a giant

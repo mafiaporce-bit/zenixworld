@@ -1,5 +1,6 @@
 import {saveProgress,restoreProgress,hasProgress} from './checkpoint.js'
 import {bridgeStarts} from './bridges.js'
+import {volcanoView} from './caldera.js'
 import {grove} from './canopy.js'
 import {animalNames} from './herds.js'
 import {registerTrees,obstacle,machinery,updateKits} from './field.js'
@@ -193,6 +194,7 @@ function activities(){
  $('chooser').scrollTop=0
  tile('freight','Flying carpet','<svg class="rug"><use href="#carpetI"/></svg>',()=>game.take('carpet'))
  tile('freight','Sky Gardens','🏞️',()=>game.flyCarpet('sky'))
+ tile('freight','Volcano Island','🌋',()=>{const carpet=s.mode==='carpet';game.jump(volcanoView);if(carpet)game.take('carpet')})
  tile('freight','Karst Coast','🌊',()=>game.flyCarpet('coast'))
  tile('freight','Monkey Grove','🌴',()=>{game.jump(grove);game.take('zenji')})
  tile('freight','Bridges','🌉',()=>pause('roads'))
@@ -280,6 +282,7 @@ function handle(k){
  if(/^Digit[1-5]$/.test(k)){controls.reset();game.chooseAnimal(+k.slice(-1)-1);hintUntil=s.t+4;return}
  if(k==='KeyH'&&!game.harbor())return callAnimal()
  if(k==='KeyB'&&s.vehicle?.truck!==true)return pause('builder')
+ if(['KeyI','KeyO','KeyU'].includes(k)&&['zenji','animal'].includes(s.mode)&&game.canopy.options()[['KeyI','KeyO','KeyU'].indexOf(k)]?.action==='grass')controls.reset()
  const old=s.mode;game.key(k)
  if(k==='Digit6'||k==='KeyI'&&s.mode==='carpet'||k==='KeyL'||k==='KeyZ'||old!==s.mode||s.mode==='animal'&&k==='Space'){controls.reset();hintUntil=s.t+5}
 }
@@ -373,7 +376,7 @@ function mark(){
  }
  for(;count<buttons.length;count++){buttons[count].hit=null;buttons[count].hidden=true}
 }
-const hints={carpet:'Steer diagonally to climb or dive in a turn',pad:'Press Launch to fly to space',rocket:'Hold on for liftoff',whale:'Surface to swim up · Ashore to walk on the beach',crane:'Dock Atlas to load the ship · To truck fills a truck',boat:'Push up to sail · Tap a whale to dive with it',drone:'Move with the stick · Swipe to turn, climb or descend',zenji:'Walk with the stick · Swipe to turn',animal:'Tap another animal or choose Switch',sub:'Tap a whale to ride · Swipe to change depth',orbit:'Cruise between planets · Drone returns to Earth',dragon:'Swipe up to climb · Hold Boost to soar'}
+const hints={carpet:'Steer diagonally to climb or dive in a turn',pad:'Press Launch to fly to space',rocket:'Hold on for liftoff',whale:'Surface to swim up · Ashore to walk on the beach',crane:'Dock Atlas to load the ship · To truck fills a truck',boat:'Push up to sail · Tap a whale to dive with it',drone:'Move with the stick · Swipe to turn, climb or descend',zenji:'Walk with the stick · Swipe to look around',animal:'Tap another animal or choose Switch',sub:'Tap a whale to ride · Swipe to change depth',orbit:'Cruise between planets · Drone returns to Earth',dragon:'Swipe up to climb · Hold Boost to soar'}
 function draw(){
  const markPoint=engine.render(s,frameTime)
  mark()
@@ -401,6 +404,7 @@ function draw(){
  $('hud').classList.toggle('inTree',!!s.tree)
  for(let i=0;i<3;i++){
   const id='nature'+i,q=options[i]
+  $(id).choice=q?.action==='fruit'?q.name:q?.action
   show(id,!!q&&(s.tree||s.near[0]?.kind!=='nature'||s.near[0].action!==q.action))
   if(q){
    set(id,q.icon+' '+q.name)
@@ -442,7 +446,7 @@ function draw(){
  set('info',s.tree?'🌿 '+Object.values(s.basket).reduce((a,b)=>a+b,0)+' picked':launch?Math.round(s.speed*3.6)+' km/h · '+Math.round(s.y-4)+' m':s.mode==='pad'?'Ready':harbor&&(truck||crane||harbor.sail||harbor.loading||harbor.sailing)?harbor.info:Math.round(s.speed*3.6)+' km/h'+(carpet||s.mode==='drone'||s.underwater?' · '+Math.round(s.underwater?s.depth:s.y+4)+' m':''))
  set('go',game.actionLabel())
  set('goIcon',carpet?s.cruise?'❚❚':'▶':s.tree?'↘':truck?icons[s.vehicle.name]:atlasBoat?'🚢':s.dip!=null?'🌊':s.mode==='pad'?'🚀':launch?'◉':(s.mode==='whale'||s.canDive&&!s.near.length)?'🌊':s.mode==='crane'?'📦':s.near.length?icon(s.near[0]):s.mode==='drone'?'🌍':s.mode==='zenji'?'👟':s.mode==='dolphin'?'🌊':s.mode==='jet'?'🚀':'↗')
- set('clue',s.waterHint||carpet&&(s.until>s.t||!s.cruise)?'':s.tree?s.tree.mode==='perch'?'Swipe to look around · Tap a vine to swing':'':options.length&&s.t<hintUntil?'Tap the grass or a tree to explore':truck?s.vehicle.auto?'Hold Boost to speed up the ramp':s.t<hintUntil?'Push forward to drive · Pull back to reverse':'':s.mode==='drone'&&s.area==='Coral Garden'&&s.t<hintUntil?'Tap a whale to ride through the reef':harbor?.sail&&crane&&s.vehicle.ship?(s.vehicle.auto?'Hold Boost to speed up the lift':'Load ship, then sail to the other island'):atlasBoat&&s.t<hintUntil?'Undock to steer or choose the other island':s.dip!=null?'Tap Surface to rise · Ashore to walk':s.mode==='zenji'&&s.beachside&&s.t<hintUntil?'Use the stick to walk · Ride whale to swim':s.t<hintUntil?hints[s.mode]||'Move with the stick · Swipe to turn':'')
+ set('clue',s.waterHint||carpet&&(s.until>s.t||!s.cruise)?'':s.tree?s.tree.mode==='perch'?'Swipe to look around · Tap a vine to swing':'':truck?s.vehicle.auto?'Hold Boost to speed up the ramp':s.t<hintUntil?'Push forward to drive · Pull back to reverse':'':s.mode==='drone'&&s.area==='Coral Garden'&&s.t<hintUntil?'Tap a whale to ride through the reef':harbor?.sail&&crane&&s.vehicle.ship?(s.vehicle.auto?'Hold Boost to speed up the lift':'Load ship, then sail to the other island'):atlasBoat&&s.t<hintUntil?'Undock to steer or choose the other island':s.dip!=null?'Tap Surface to rise · Ashore to walk':s.mode==='zenji'&&s.beachside&&s.t<hintUntil?'Use the stick to walk · Ride whale to swim':s.t<hintUntil?hints[s.mode]||'Move with the stick · Swipe to turn':'')
  show('message',s.until>s.t&&s.note!==s.area&&s.note!==nameOf(s))
  if(s.until>s.t)set('message',s.note)
  if(frame%5===0){
@@ -450,7 +454,7 @@ function draw(){
  }
  show('waypoint',!!s.pin&&s.mode!=='orbit')
  if(s.pin){
-  const el=$('waypoint'),a=Math.atan2(s.x-s.pin.x,s.z-s.pin.z)-s.yaw
+  const el=$('waypoint'),a=Math.atan2(s.x-s.pin.x,s.z-s.pin.z)-s.yaw-(s.mode==='zenji'?s.orbit:0)
   el.style.top=(markPoint.behind?innerHeight*.43:clamp(markPoint.y,115,innerHeight*.68))+'px'
   el.style.left=clamp(markPoint.behind?Math.sin(a)<0?innerWidth:0:markPoint.x,78,innerWidth-78)+'px'
   set('waypoint','◆ '+metric(Math.hypot(s.x-s.pin.x,s.z-s.pin.z)))

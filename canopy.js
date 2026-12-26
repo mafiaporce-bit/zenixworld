@@ -46,6 +46,7 @@ function patch(i,j){
 export const grove={name:'Monkey Grove',x:1018,z:438,y:8,yaw:0}
 export function createCanopy(s,tell,cue){
  const picked=new Map(),feed=new Map()
+ let meals=[],trip=null
  let sx=Infinity,sz=Infinity,lastBuild=-1,lastCount=-1
  s.basket={grass:0,leaves:0,coconut:0,banana:0,mango:0}
  s.tree=null;s.forage=[];s.actionFood=null;s.forest=[];s.tufts=[]
@@ -72,13 +73,14 @@ export function createCanopy(s,tell,cue){
    const u=(i+.15+.7*hash(i,j))*3,v=(j+.18+.66*hash(j,i))*3
    if(max(abs(u),abs(v))<850||coast(u,v)<2.5||bridgeAt(u,v,.5))continue
    const y=animalGround(u,v)
-   if(y<sea+.23||platform(u,v,y+2)>y+.15||obstacle(u,v,y+.18,y+.6,.28,true))continue
+   if(y<sea+.23||abs(u+7550)<840&&abs(v+2400)<750&&y>51||platform(u,v,y+2)>y+.15||obstacle(u,v,y+.18,y+.6,.28,true))continue
    tufts.push({x:u,y,z:v,id:'g'+i+'/'+j,scale:.76+hash(i,j)*.43})
   }
   s.tufts=tufts
   for(const m of [picked,feed])if(m.size>80)for(const [key,expires] of m)if(expires<=s.t)m.delete(key)
  }
  function reset(){
+  trip=null;meals=[]
   if(s.tree&&s.mode==='animal'){
    const a=s.vehicle
    a.treeMode=null
@@ -90,7 +92,7 @@ export function createCanopy(s,tell,cue){
  const score=(o,yaw=s.yaw)=>{const d=at(o,s);return d+.67*(d+(o.x-s.x)*sin(yaw)+(o.z-s.z)*cos(yaw))}
  const choose=(name,icon,obj,action,h=0)=>({kind:'nature',obj,name,icon,action,dist:at(s,obj),y:obj.y+h})
  function scan(){
-  s.forage=[];s.trySwing=null
+  s.forage=[];s.trySwing=null;meals=[]
   const footPlay=s.mode==='animal'||s.mode==='zenji'
   s.orchardVisible=!s.underwater&&s.dip==null&&!s.swimming&&(footPlay||
    (s.mode==='drone'||s.mode==='ride')&&s.y-ground(s.x,s.z)<26&&coast(s.x,s.z)>-38)
@@ -116,12 +118,61 @@ export function createCanopy(s,tell,cue){
    return
   }
   const nearby=s.forest.filter(t=>at(t,s)<(able()?13:8.3)&&abs(t.y-s.y)<4.2).sort((a,b)=>score(a)-score(b))
-  if(able()||browse.has(k))for(const t of nearby.slice(0,5)){
-   s.forage.push(choose(able()?'Climb':'Eat leaves',able()?kinds[t.fruit]:'🍃',t,able()?'climb':'leaves',min(2.7,t.level*.64)))
+  // Tree travel keeps its physical tap targets. Food is offered once per
+  // action in the fixed controls, never projected into the world.
+  if(able())for(const t of nearby.slice(0,5)){
+   s.forage.push(choose('Climb','🌴',t,'climb',min(2.7,t.level*.64)))
   }
+  if(browse.has(k)&&nearby.length)meals.push(choose('Eat leaves','🍃',nearby[0],'leaves'))
   if(s.mode==='zenji'||graze.has(k)){
-   const patches=s.tufts.filter(p=>p.fresh&&at(p,s)<(k===0||k===1?7.8:5.9)&&abs(p.y-s.y)<2.8).sort((a,b)=>score(a)-score(b))
-   for(const p of patches.slice(0,4))s.forage.push(choose(s.mode==='zenji'?'Pull grass':'Eat grass','🌱',p,'grass',.29))
+   const nearest=s.tufts.filter(p=>p.fresh&&at(p,s)<13&&abs(p.y-s.y)<2.8).sort((a,b)=>at(a,s)-at(b,s))[0]
+   if(trip||nearest)meals.push(choose(trip?'Stop walking':s.mode==='zenji'?'Pull grass':'Eat grass',trip?'✕':'🌱',trip?.obj||nearest,trip?'cancel':'grass',.29))
+  }
+  if(able()||graze.has(k)){
+   const fruit=s.forest.filter(t=>t.ripe&&at(t,s)<9&&abs(t.y-s.y)<4.2)
+    .sort((a,b)=>at(a,s)-at(b,s))[0]
+   if(fruit)meals.push(choose(fruit.fruit==='coconut'?'Get coconut':'Eat '+fruit.fruit,kinds[fruit.fruit],fruit,'fruit'))
+  }
+ }
+ // Approach the closest fresh tuft using ordinary movement and collision.
+ // Keep one plant until arrival. A new steering gesture always takes over.
+ function guide(input){
+  if(!trip)return
+  const v=actor()
+  if(s.tree||!s.orchardVisible||s.swimming||s.dip!=null||v.wet>.15||v.jumpHeight>0||
+    input.f||input.r||input.turn||input.boost||s.mode==='zenji'&&s.vy>0||s.t>trip.until){
+   trip=null;return
+  }
+  const animal=v!==s,p=trip.obj,dist=at(v,p)
+  const yaw=atan2(v.x-p.x,v.z-p.z),a=atan2(sin(yaw-v.yaw),cos(yaw-v.yaw))
+  const reach=animal?max(.65,(-v.profile[0][0]+v.profile[0][1]*.42)):.56
+  const gap=dist-reach
+  if((!animal&&gap<.18||animal&&abs(gap)<.22&&abs(a)<.16)){
+   v.speed=0
+   if(!animal)s.vx=s.vz=0
+   trip=null;consume(p,'grass');return
+  }
+  if(abs(gap)<trip.best-.03||animal&&abs(a)<trip.turn-.03){
+   trip.best=min(abs(gap),trip.best);trip.turn=min(abs(a),trip.turn);trip.progress=s.t
+  }else if(s.t-trip.progress>1.15){
+   // A herd or trunk can close a route after a tap. Try another patch
+   // without passing through the obstacle, then give the controls back.
+   const detour=g=>abs(at(g,v)-reach)+1.65*abs(turn(0,atan2(v.x-g.x,v.z-g.z)-v.yaw,1))
+   const q=s.tufts.filter(g=>g.fresh&&!trip.skip.has(g.id)&&at(g,v)<12&&abs(g.y-v.y)<2.7)
+    .sort((b,c)=>detour(b)-detour(c))[0]
+   if(q&&trip.skip.size<4){
+    trip.skip.add(q.id);trip.obj=q;trip.turn=trip.best=Infinity;trip.progress=s.t
+   }else trip=null
+   return
+  }
+  if(animal){
+   input.r=max(-1,min(1,-a*2.1))
+   // Reverse a short distance for a tuft directly under the belly.
+   const rate=gap<0?-clamp(-gap*5.3/v.pace):clamp(gap*2.65/v.pace)
+   input.f=clamp((.87-abs(a))*2)*rate
+  }else{
+   const f=min(.91,.17+gap*.79)
+   input.f=f*cos(a);input.r=-f*sin(a)
   }
  }
  function consume(o,type){
@@ -131,14 +182,14 @@ export function createCanopy(s,tell,cue){
   if(type==='grass'){if(!o.fresh)return;feed.set(o.id,s.t+15);o.fresh=false}
   s.basket[type]++
   const animal=v!==s
-  if(!s.tree){
+  if(!s.tree&&!fruit){
    const yaw=atan2(s.x-o.x,s.z-o.z)
    if(animal){v.yaw=yaw;v.lastYaw=yaw;v.turn=v.speed=0;s.yaw=yaw}
    else s.facing=yaw
   }
   if(animal){v.eatTime=s.t;v.eatType=fruit?'fruit':type}
   s.actionFood={type,start:s.t,until:s.t+1.24,icon:kinds[type],origin:fruit?o.cluster:type==='leaves'?o.crown:o}
-  cue('pick');tell(kinds[type]+'  '+(animal?'Ate ':'Picked ')+type+'  ·  '+s.basket[type])
+  cue('pick');tell(kinds[type]+'  '+(type==='coconut'?'Got ':animal||fruit?'Ate ':'Picked ')+type+'  ·  '+s.basket[type])
  }
  const face=(x,z,t)=>atan2(x-t.x,z-t.z)
  function setPose(p,yaw){
@@ -189,21 +240,27 @@ export function createCanopy(s,tell,cue){
  }
  function action(q){
   if(!q||s.t<(s.actionFood?.start??-2)+.38)return
-  if(q.action==='climb')climb(q.obj)
+  trip=null
+  if(q.action==='grass'&&q.obj.fresh){
+   s.swivel=0
+   trip={obj:q.obj,skip:new Set([q.obj.id]),until:s.t+9,best:Infinity,turn:Infinity,progress:s.t}
+  }
+  else if(q.action==='fruit')consume(q.obj,q.obj.fruit)
+  else if(q.action==='climb')climb(q.obj)
   else if(q.action==='swing')launch(q)
-  else if(q.action==='grass'||q.action==='leaves')consume(q.obj,q.action)
+  else if(q.action==='leaves')consume(q.obj,q.action)
   else if(q.action==='pick'&&s.tree?.mode==='perch')consume(s.tree.to,s.tree.to.fruit)
  }
  function options(){
   if(s.tree){
    if(s.tree.mode!=='perch')return []
    const t=s.tree.to
-   return [t.ripe&&choose('Pick '+t.fruit,kinds[t.fruit],t,'pick'),choose('Pick leaves','🍃',t,'leaves'),s.trySwing||choose('Leap down','🌿',t,'swing')].filter(Boolean)
+   return [t.ripe&&choose(t.fruit==='coconut'?'Get coconut':'Eat '+t.fruit,kinds[t.fruit],t,'pick'),choose('Pick leaves','🍃',t,'leaves'),s.trySwing||choose('Leap down','🌿',t,'swing')].filter(Boolean)
   }
-  const seen=new Set()
-  return s.forage.filter(q=>!seen.has(q.action)&&seen.add(q.action))
+  return (s.forage.length?[s.forage[0]]:[]).concat(meals)
  }
  function step(dt,input){
+  if(s.actionFood&&s.t>=s.actionFood.until)s.actionFood=null
   const r=s.tree
   if(!r){
    if(s.t<(s.actionFood?.until??0)&&s.mode==='zenji'&&!input.f&&!input.r){
@@ -223,7 +280,7 @@ export function createCanopy(s,tell,cue){
    const radius=up?offset:t.ledge
    pos={x:root.x+radius*sin(a),y:root.y-.25*(up?k:1),z:root.z+radius*cos(a)}
    if(!up){r.camera-=input.r*dt*1.95;yaw=r.camera+PI}
-   if(up&&u>=1){r.mode='perch';r.u=0;r.duration=1;tell(kinds[t.fruit]+'  '+(t.ripe?'Pick '+t.fruit:'Choose a branch'));cue('button')}
+   if(up&&u>=1){r.mode='perch';r.u=0;r.duration=1;cue('button')}
   }else if(r.mode==='swing'){
    const sweep=.5-.5*cos(u*PI),arc=sin(PI*u)
    pos={x:mix(r.start.x,r.end.x,sweep),y:mix(r.start.y,r.end.y,sweep)-r.dip*arc*arc,z:mix(r.start.z,r.end.z,sweep)}
@@ -243,5 +300,5 @@ export function createCanopy(s,tell,cue){
   }
   setPose(pos,yaw)
  }
- return {reset,scan,step,options,action,release,launch}
+ return {reset,scan,guide,step,options,action,release,launch}
 }

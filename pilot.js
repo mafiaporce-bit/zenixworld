@@ -122,7 +122,7 @@ export function pilot(game, handler){
  // Only Boost is continuous. For the other actions wait for a release on
  // the original button, and cancel the gesture if a thumb drags away.
  const enabled=el=>game.s.phase==='flight'&&!hud?.hidden&&!el.disabled&&!el.hidden
- const gesture=(el,e)=>({el,id:e.pointerId,x:e.clientX,y:e.clientY,limit:e.pointerType==='mouse'?9:17})
+ const gesture=(el,e)=>({el,choice:el.choice,id:e.pointerId,x:e.clientX,y:e.clientY,limit:e.pointerType==='mouse'?9:17})
  function moved(p,e){
    return Math.hypot(e.clientX-p.x,e.clientY-p.y)>p.limit
  }
@@ -157,7 +157,7 @@ export function pilot(game, handler){
      if(!p||p.id!==e.pointerId)return
      active.delete(el);el.classList.remove('pressed')
      if(el===jet){drop(e);press(code,false);return}
-     if(e.type!=='pointerup'||!enabled(el)||!endedInside(p,e))return
+     if(e.type!=='pointerup'||p.choice!==el.choice||!enabled(el)||!endedInside(p,e))return
      el.blur()
      trigger()
      if(chooser&&!chooser.hidden)openedAt={x:e.clientX,y:e.clientY,time:e.timeStamp}

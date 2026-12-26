@@ -1,3 +1,4 @@
+import {volcanicAir} from './volcanicAir.js'
 import {makeHippoWater} from './hippoWater.js'
 import {makeCarpet} from './carpetArt.js'
 import {makeSkylands} from './skylandArt.js'
@@ -132,6 +133,7 @@ export function graphics(canvas,buildings,biome="neon"){
  let aspect=1,w=1,h=1,fast=0,resolution=low?.65:1,frames=0,elapsed=0
  const fx=lens(renderer,low,day)
  const ocean=makeSeascape(scene,day,renderer.capabilities.isWebGL2),groves=makeGroves(scene,day),port=makeMarina(scene,day,ocean)
+ const vents=volcanicAir(scene,day,low)
  const waterHerd=makeHippoWater(scene,day,ocean,low)
  const carpet=makeCarpet(scene,day,low),skylands=makeSkylands(scene,day,low)
  const orchard=makeCanopyArt(scene,day),bridges=makeBridges(scene,day),trucks=makeTrucks(scene,day),roads=makeRoads(scene,day)
@@ -214,13 +216,14 @@ export function graphics(canvas,buildings,biome="neon"){
    drone.group.scale.setScalar(player?1:mode==='zenji'?.105:mode==='animal'?.164:mode==='ride'?.175:.39)
    const travel=mode==='zenji'?1:mode==='boat'?v.radius*.66:mode==='animal'?(2.4+v.scale*.4):mode==='ride'?2.55:5.7
    if(player||mode==='crane')pilot.set(x,y+.097*sin(t*2.1),z)
+   else if(mode==='zenji')pilot.set(x+dc*travel,y+1.33+.078*sin(2.15*t),z-dq*travel)
    else pilot.set(x+c*travel,y+(mode==='boat'?v.aim+3.4:mode==='animal'?v.aim+1.28:mode==='zenji'?1.34:1.9)+.09*sin(2.15*t),z-q*travel)
    if(!player&&mode!=='carpet'&&mode!=='crane'&&!under){
     // Give the companion a clear hover location above large swimmers.
     if(mode==='animal'&&v.kind<=1)pilot.y=max(pilot.y,v.y+(v.kind?4.2:2.69)*v.scale)
     const r=drone.group.scale.x*2.98
     if(obstacle(pilot.x,pilot.z,pilot.y-r*.45,pilot.y+r*.76,r,true)){
-     pilot.set(x-c*travel,pilot.y,z+q*travel)
+     pilot.set(x-(mode==='zenji'?dc:c)*travel,pilot.y,z+(mode==='zenji'?dq:q)*travel)
      if(obstacle(pilot.x,pilot.z,pilot.y-r*.45,pilot.y+r*.76,r,true))pilot.set(x,pilot.y+2*r,z)
     }
    }
@@ -269,11 +272,14 @@ export function graphics(canvas,buildings,biome="neon"){
      if(helm){back=follow[0]*(1+portrait*.21);raise=follow[1]*(1+portrait*.13)}
      else if(mode==='zenji'||mode==='animal'||mode==='boat'){
       raise=clamp(raise-back*s.look*.43,.6,back*1.2)
-      if(s.orbit&&!mount&&!freighter){back*=mode==='zenji'?.52:.77;raise*=mode==='zenji'?.59:.79}
+      if(mode==='zenji'){
+       const close=.5-.5*cos(a-(s.facing??yaw))
+       back*=1-.435*close;raise*=1-.45*close;offset-=.25*close
+      }else if(s.orbit&&!mount&&!freighter){back*=.77;raise*=.79}
       if(mode==='zenji'&&s.swimming){raise=max(1.45,raise);offset=1.14}
      }
     }else{
-     const high=ease((y-135)/380)*(1-.31*offshore),radius=hypot(back,raise)
+     const high=ease((y-135)/380)*(1-.31*offshore)*(s.area==='Volcano Island'?.19+.81*ease((y-392)/300):1),radius=hypot(back,raise)
      const reef=player?ease((y-10)/18)*(1-ease((y-82)/55))*ease((70-min(...gardens.map(([a,b])=>hypot(x-a,z-b))))/45):0
      reefTilt=arm===Infinity?reef:reefTilt+(reef-reefTilt)*(1-exp(-dt*4.2))
      const tilt=(Math.atan2(raise,back)*(1-high)+1.415*high)*(1-reefTilt)+1.26*reefTilt
@@ -345,7 +351,7 @@ export function graphics(canvas,buildings,biome="neon"){
    }else{
      if(submerged){for(const [o,vis] of submerged)o.visible=vis;submerged=null;drone.group.visible=!helm&&!pad&&mode!=='carpet'}
      space.tick(t,cam,s);rides(t,cam,s);creations(t,cam,s)
-     skylands(t,cam,s);carpet(t,cam,s)
+     vents(t,cam,s);skylands(t,cam,s);carpet(t,cam,s)
      ocean(t,cam,s);grass(t,cam,s);groves(t,cam);port(t,cam,s);carryTruck(s.cranes[1].ship,true);roads(t,cam,s);bridges(t,cam,s);trucks(t,cam,s);dock(t,cam,s)
      herds(t,cam,s);wings(t,cam,s);marine(t,cam,s);zenji(t,cam,s);orchard(t,cam,s)
      launch.tick(s,cam,dt);birds(t,cam,s)

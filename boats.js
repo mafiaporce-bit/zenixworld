@@ -123,6 +123,8 @@ export function createBoats(){
  patrol(4,1400,742,139,155,.04,.088,1.13)
  for(let i=0;i<islands.length;i++){
   const b=islands[i]
+  // Preserve the boat indexes in saved games. This island has no patrol.
+  if(b.name==='Volcano Island')continue
   for(let j=0;j<3;j++)for(let k=0;k<6;k++){
    const a=b.seed+j*2.18+k*.65
    const x=b.x+cos(a)*(b.rx*1.19+242),z=b.z+sin(a)*(b.rz*1.19+242)

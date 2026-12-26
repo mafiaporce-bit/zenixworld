@@ -1,3 +1,4 @@
+import {porticos,stoneGrain} from './portico.js'
 // Reclamation • a sun-baked district with exposed floor plates and forest succession.
 import * as T from './three.js'
 import {randomizer} from './shift.js'
@@ -219,7 +220,7 @@ function sunlight(){
  }
  return {cast,map}
 }
-function batch(scene,tex=null,foliage=false,branded=false){
+function batch(scene,tex=null,foliage=false,branded=false,grain){
  const xyz=[],uv=[],col=[],ids=[],C=new T.Color()
  function quad(a,b,c,d,tint=0xffffff,u=1,v=1,ao=1){
   const i=xyz.length/3
@@ -288,6 +289,27 @@ function batch(scene,tex=null,foliage=false,branded=false){
     float sun=1.-smoothstep(1.2,3.6,projectedSun.z-occluder);
     diffuseColor.rgb*=mix(${branded?'vec3(.83,.90,.97)':'vec3(.28,.39,.47)'},vec3(1.25,1.056,.77),sun);
    `)
+   if(!foliage&&!branded){
+    s.uniforms.cityStone={value:grain}
+    s.vertexShader='varying vec3 finishPos;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     finishPos=position;
+    `)
+    s.fragmentShader='varying vec3 finishPos; uniform sampler2D cityStone;\n'+s.fragmentShader.replace('#include <alphatest_fragment>',`
+     vec2 grainPos=${glazed?'vec2(finishPos.x+finishPos.z,finishPos.y)':'finishPos.xz+finishPos.y*vec2(.273,.66)'};
+     float plaster=texture2D(cityStone,grainPos*vec2(.43,.72)).r-.5;
+     float chips=texture2D(cityStone,grainPos*2.2).r-.5;
+     float surfaceVariation=clamp(1.+plaster*.79+chips*.75,.43,1.36);
+     ${glazed?`
+     float stain=texture2D(cityStone,grainPos*vec2(.112,.04)).r-.5;
+     float corner=1.-smoothstep(.0,5.,finishPos.y);
+     diffuseColor.rgb*=mix(vec3(.67,.76,.67),vec3(1.),1.-corner);
+     surfaceVariation*=1.+.87*stain;
+     `:''}
+     diffuseColor.rgb*=surfaceVariation;
+     #include <alphatest_fragment>
+    `)
+   }
    if(glazed){
     const vars='varying vec3 facadeRay;varying vec3 facadeNormal;\n'
     s.vertexShader=vars+s.vertexShader.replace('#include <begin_vertex>',`
@@ -337,8 +359,8 @@ function batch(scene,tex=null,foliage=false,branded=false){
  return {quad,block,flat,finish}
 }
 function district(scene,buildings,flightPath){
- const light=sunlight()
- const make=(map,alpha=false,logo=false)=>batch(scene,map,alpha,logo)
+ const light=sunlight(),grain=stoneGrain(),frontages=[]
+ const make=(map,alpha=false,logo=false)=>batch(scene,map,alpha,logo,grain)
  const walls=[0,1,2,3].map(n=>make(facade(n)))
  const concrete=make(),top=make(paving(false)),road=make(paving(true)),logo=make(zenix(),false,true)
  const vine=make(creepers(),true),urban=[],wind={value:0}
@@ -402,6 +424,7 @@ function district(scene,buildings,flightPath){
   const breached=x===42&&z===210
   const floors=breached?5:h>30&&!brand?floor(between(1,min(8,h/7))):0
   let roofZ=z,roofD=d;const base=h-floors*4
+  frontages.push([b,base])
   body(x,0,z,w,base,d)
   if(floors){
    // Scoop out a different corner of the upper storeys on each block.
@@ -507,10 +530,11 @@ function district(scene,buildings,flightPath){
    }
   }
  }
- const map=light.map()
+ const map=light.map(),arcade=porticos(scene,true,grain,map)
+ for(const [block,base] of frontages)arcade.add(block,base)
  for(const b of [...walls,top,road,logo,concrete,vine,dirt])b.finish(map,flightPath,wind)
  const forest=makeForest(scene,true,map)
- return (t,camera)=>{wind.value=t;forest(t,camera,urban)}
+ return (t,camera)=>{wind.value=t;arcade.update(camera);forest(t,camera,urban)}
 }
 // Bake a seamless bank of cloud detail once. The shader animates the weather
 // field and erosion at separate speeds, and samples toward the sun for light.

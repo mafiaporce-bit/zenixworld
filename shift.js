@@ -339,13 +339,17 @@ export function makeShift(cue=()=>{}){
   if(k==='KeyC'){
    if(s.portrait){s.portrait=false;s.orbit=0}
    else if(s.pin&&s.mode==='drone')s.yaw=atan2(s.x-s.pin.x,s.z-s.pin.z)
-   else s.orbit=abs(s.orbit)>.1?0:PI
+   else if(s.mode==='zenji'){
+    const relative=(s.facing??s.yaw)-s.yaw
+    s.orbit=gap(relative+(cos(s.orbit-relative)<-.82?0:PI),0)
+   }else s.orbit=abs(s.orbit)>.1?0:PI
   }
  }
  function pan(rad){
   if(s.phase!=='flight'||!Number.isFinite(rad))return
   s.portrait=false
   if(s.tree){s.tree.camera-=rad;return}
+  if(s.mode==='zenji'){s.orbit=gap(s.orbit-rad,0);return}
   if(s.mode==='boat'||s.mode==='ride')s.vehicle.swipe=clamp((s.vehicle.swipe||0)+rad,-1.32,1.32)
   else if(s.mode==='animal')s.swivel=clamp(s.swivel+rad,-1.4,1.4)
   else if(s.mode==='crane')s.swivel=clamp(s.swivel+rad*4,-1,1)
@@ -472,7 +476,7 @@ export function makeShift(cue=()=>{}){
    const swim=s.y<sea-.76
    if(swim!==s.swimming&&s.t>.3)bump('splash',7,0,0)
    s.swimming=swim
-   const facing=mag>.06?s.yaw+atan2(-r,f):s.yaw
+   const facing=mag>.06?s.yaw+atan2(-r,f):(s.facing??s.yaw)
    s.facing=(s.facing??s.yaw)+gap(facing,s.facing??s.yaw)*(1-exp(-dt*13))
   }else if(!water)s.y=max(s.y,ground(s.x,s.z)+3.2)
   s.speed=hypot(s.vx,s.vz,walking?0:s.vy)
@@ -510,14 +514,11 @@ export function makeShift(cue=()=>{}){
   }
   if(m==='crane'){r=clamp(r-turn+s.swivel,-1,1);s.swivel*=exp(-dt*6)}
   else if(m==='animal'||m==='boat'||m==='ride')r=clamp(r-turn,-1,1)
+  else if(m==='zenji'&&!s.tree)s.orbit=gap(s.orbit+turn*dt*2.1,0)
   else if(m!=='carpet')s.yaw+=turn*dt*1.65
-  if(m==='zenji'&&s.orbit&&(f||r)){
-   // A selfie opens facing the player. Turn Zenji to follow the view
-   // on the first step so a forward gesture always moves into the scene.
-   s.yaw+=s.orbit;s.orbit=0
-  }
   if(f||r||up||turn)s.portrait=false
   const input={r,f,up,boost,turn}
+  canopy.guide(input)
   s.boost=boost&&!!(r||f||up||m==='carpet')
   if(!s.canDive&&m!=='carpet')s.look=clamp(s.look+dt*up*.89,-.62,.89)
   if(m==='orbit'){

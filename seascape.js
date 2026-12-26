@@ -1,3 +1,5 @@
+import {basalt,levelAt,volcano} from './caldera.js'
+import {spokes,rings} from './basalt.js'
 import {lagoonAtlas} from './lagoonAtlas.js'
 import {gardens} from './pod.js'
 import {wildlifeShadow} from './shadows.js'
@@ -120,8 +122,9 @@ vec3 mist(vec3 c,float d){
 // Each ring includes the zero-depth contour exactly. More rings at the
 // shoreline keep the strand flat enough to skim in either direction.
 function landMesh(b,material){
- const isCity=!b,segments=isCity?768:b===islands[1]?284:b.r>1400?264:b.r>600?156:b.r>300?108:76
- const R=isCity?62:b===islands[1]?86:b.r>1400?57:b.r>600?66:b.r>300?44:32
+ const peak=b?.name===volcano.name
+ const isCity=!b,segments=peak?spokes:isCity?768:b===islands[1]?284:b.r>1400?264:b.r>600?156:b.r>300?108:76
+ const R=peak?rings+1:isCity?62:b===islands[1]?86:b.r>1400?57:b.r>600?66:b.r>300?44:32
  // Spend extra triangles along river bends without multiplying the
  // geometry of the city ring or changing the topology of distant islands.
  const rays=[]
@@ -139,7 +142,7 @@ function landMesh(b,material){
    const d=j===0?-14:start*(j-1)/(R-1)
    const t=(rim-d)/unit
    const x=b?b.x+X*t*b.rx:X*t, z=b?b.z+Z*t*b.rz:Z*t
-   const h=b?islandHeight(b,x,z,d):mainlandHeight(x,z,d)
+   const h=peak&&j>0?levelAt(i,j-1):b?islandHeight(b,x,z,d):mainlandHeight(x,z,d)
    pos.push(x,h,z);dist.push(isCity?min(d,riverBank(x,z)):d)
    if(j<R){
     const v=i*(R+1)+j,w=(i+1)%N*(R+1)+j
@@ -150,19 +153,36 @@ function landMesh(b,material){
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
  geo.setAttribute('inland',new T.Float32BufferAttribute(dist,1))
+ if(peak){
+  const data=basalt(),baked=new Uint8Array(pos.length/3*2)
+  for(let i=0;i<N;i++)for(let j=0;j<=R;j++){
+    const src=(i*R+max(j-1,0))*4,dst=(i*(R+1)+j)*2
+    baked[dst]=data[src+2];baked[dst+1]=data[src+3]
+  }
+  geo.setAttribute('magma',new T.BufferAttribute(baked,2,true))
+ }
  geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere()
  if(isCity){geo.userData.rays=rays;geo.userData.stride=R+1}
  return new T.Mesh(geo,material)
 }
-function terrain(uniforms,day){
- return new T.ShaderMaterial({uniforms,side:T.DoubleSide,defines:{DAY:day?1:0},
+function terrain(uniforms,day,peak=false){
+ return new T.ShaderMaterial({uniforms,side:T.DoubleSide,defines:{DAY:day?1:0,IS_PEAK:peak?1:0},
   vertexShader:`
+   #if IS_PEAK
+    attribute vec2 magma;varying vec2 vent;
+   #endif
    attribute float inland; varying float shore; varying vec3 wp; varying vec3 norm;
    void main(){
+    #if IS_PEAK
+     vent=magma;
+    #endif
     shore=inland;wp=position;norm=normal;
     gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
    }`,
   fragmentShader:base+`
+   #if IS_PEAK
+    varying vec2 vent;
+   #endif
    varying float shore;varying vec3 norm;
    ${wildlifeShadow}
    void main(){
@@ -224,6 +244,53 @@ function terrain(uniforms,day){
       vec3 eye=normalize(cameraPosition-wp);
       float gloss=pow(max(.0,dot(reflect(-eye,normal),normalize(vec3(.166,.242,-1.)))),34.);
       surface+=gloss*wet*vec3(.64,.386,.185)*(.46+detail);
+    #endif
+    #if IS_PEAK
+     // Irregular black sand, weathered lava shelves and fresh a'a flows.
+     vec2 local=p-vec2(-7550.,-2400.);
+     float height=wp.y+(coarse-.5)*60.+(spread-.5)*24.;
+     float cap=smoothstep(47.,116.,height);
+     float field=max(cap,smoothstep(.05,.56,vent.x));
+     vec2 plane=local*.081+vec2(wp.y*.071,wp.y*.042);
+     float flake=fb(plane*3.61+vec2(2.,spread));
+     vec3 gorge=normalize(vec3(.38,.56,.81));
+     float sunlight=max(0.,dot(normal,gorge));
+     float strat=sin(wp.y*1.18+coarse*8.+spread*4.+detail*2.);
+     float sulphur=smoothstep(.51,.72,coarse*.55+spread*.45)*smoothstep(144.,244.,height);
+     vec3 basalt=mix(vec3(.044,.036,.043),vec3(.239,.193,.156),smoothstep(.21,.87,flake));
+     basalt=mix(basalt,vec3(.43,.275,.127),sulphur*.69);
+     float chips=fb(plane*11.2+vec2(.27,.18)*wp.y);
+     float facet=smoothstep(.45,.61,chips);
+     float crag=sin(.64*wp.y+2.45*flake+spread*9.);
+     basalt*=.53+.22*detail+.37*spread+.089*strat+.35*facet+.07*crag;
+     basalt*=mix(1.,.71+.6*fb(plane*37.+vec2(1.7,1.2)*wp.y),1.-smoothstep(35.,165.,d));
+     basalt*=.52+.48*smoothstep(.0,.22,slope+detail*.12);
+     basalt*=.47+.71*sunlight;
+     basalt*=vent.y*.89+.24;
+     #if !DAY
+      basalt*=vec3(.166,.203,.438);
+     #endif
+     surface=mix(surface,mix(surface,basalt,.87),1.-smoothstep(.3,21.,shore));
+     surface=mix(surface,basalt,field);
+     if(vent.x>.001){
+      float r=length(local);
+      float drift=clock*.071;
+      vec2 flow=local/(r+.1);
+      vec2 grain=local*.21+vec2(coarse,spread)*1.3;
+      float river=fb(grain-flow*mod(drift,256.)+vec2(detail,.57));
+      float split=abs(fb(grain*.52+vec2(2.,4.)-flow*drift*.6)-.507);
+      float cracks=1.-smoothstep(.012,.055,split);
+      float stream=vent.x+.17*(flake-.5)+.34*(river-.5);
+      float plate=smoothstep(.34,.72,river);
+      float melt=smoothstep(.22,.64,stream)*(.29+.69*plate);
+      float hot=smoothstep(.46,.875,stream)*(.21+.58*plate+.24*cracks);
+      vec3 liquid=mix(vec3(.62,.024,.002),vec3(3.35,.402,.017),melt);
+      liquid+=vec3(1.9,1.38,.237)*hot*hot+vec3(.77,.27,.062)*cracks;
+      vec3 rockCrust=basalt*.61+vec3(1.16,.067,.003)*(.28+cracks);
+      liquid=mix(rockCrust,liquid,smoothstep(.245,.5,river+cracks*.27));
+      surface+=vec3(.31,.045,.001)*smoothstep(.01,.4,vent.x);
+      surface=mix(surface,liquid,smoothstep(.155,.433,stream));
+     }
     #endif
     // The sun reveals the rippled sand bottom in translucent shallows.
     if(wp.y< -3.96){
@@ -487,7 +554,7 @@ function water(uniforms,day,webgl2){
 export function makeSeascape(scene,day,webgl2=true){
  const uniforms={wading:{value:new T.Vector3(0,0,1)},sunPower:{value:0},sunMatrix:{value:new T.Matrix4()},shadeMap:{value:null},ripples:{value:waveTexture()},noiseMap:{value:texture()},depthMap:{value:bathymetry(webgl2)},clock:{value:0},
   haze:{value:.00064},air:{value:new T.Color(day?0xa6bbca:0x343670)},craft:{value:new T.Vector3()}}
- const land=terrain(uniforms,day),meshes=[null,...islands].map(b=>landMesh(b,land))
+ const land=terrain(uniforms,day),meshes=[null,...islands].map(b=>landMesh(b,b?.name===volcano.name?terrain(uniforms,day,true):land))
  const surface=water({...uniforms,groveWater:{value:lagoonAtlas(T)},mirrorVP:{value:new T.Matrix4()},mirrorMap:{value:null},mirrorAmount:{value:0}},day,webgl2)
  scene.add(...meshes,surface)
  const update=(t,cam,s)=>{

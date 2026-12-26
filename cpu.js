@@ -1,3 +1,4 @@
+import {volcanoSample} from './caldera.js'
 import {paintSkylands,flyingRug} from './cloudLite.js'
 import {inGardens} from './skylands.js'
 import {drawBridges} from './bridgeLite.js'
@@ -555,6 +556,12 @@ export function software(canvas,buildings,biome='neon') {
           g=sg+((124+cliff*19)*luminance-sg)*shrubs
           b=sb+((62+cliff*73)*luminance-sb)*shrubs
           if(!ruins){r=r*.32+8;g=g*.32+10;b=b*.43+38}
+          if(abs(x+7550)<820&&abs(z+2400)<748&&y>25){
+            const ash=unit((y-25)*.013),stone=(ruins?92:45)*luminance+grain
+            r+=(stone-r)*ash;g+=(stone*.86-g)*ash;b+=(stone*.91-b)*ash
+            const heat=unit((volcanoSample(x,z,true)-.12)*2.12+noise*.21)
+            r+=(265-r)*heat;g+=(99+78*patch+19*sin(t*1.66+x*.35)-g)*heat;b+=(17-b)*heat
+          }
         }
         r=r*alpha+fog*mistR;g=g*alpha+fog*mistG;b=b*alpha+fog*mistB
         for(let py=row;py<cover[i];py++){
@@ -838,7 +845,7 @@ export function software(canvas,buildings,biome='neon') {
     const elevation=max(0,s.y-140),angle=s.tree?.camera??(s.yaw+(front?PI:s.orbit||0))
     F=min(H*.88,W*1.07)/Math.hypot(1,elevation/300)
     const walk=s.mode==='zenji',v=s.vehicle
-    let back=walk?(s.orbit?3.4:4.36):s.mode==='jet'?29:s.mode==='whale'?18:v?.back||13
+    let back=walk?(3.88+.48*cos(s.orbit)):s.mode==='jet'?29:s.mode==='whale'?18:v?.back||13
     const aim=walk?.94:v?.aim||0
     Y=H*(.26-.11*min(1,elevation/380)+((walk||v?.back)?(s.look||0)*.17:0))
     if(riding){
@@ -1049,7 +1056,7 @@ export function software(canvas,buildings,biome='neon') {
   }
   function zenji(s,belowSurface=false){
     const moving=min(1,abs(s.speed||0)/2),air=s.tree&&s.tree.mode!=='perch'?4:abs(s.vy||0)
-    const phase=t*min(13,5+abs(s.speed||0)),u=moving*sin(phase),face=!!(s.tree?.mode==='perch'||s.orbit||s.portrait)
+    const phase=t*min(13,5+abs(s.speed||0)),u=moving*sin(phase),face=!!(s.tree?.mode==='perch'||cos(s.yaw+s.orbit-(s.facing??s.yaw))<0||s.portrait)
     c.lineCap='round'
     // The fallback paints the character in front of the water. Draw the
     // submerged portion faintly before clipping the dry part at the tide.

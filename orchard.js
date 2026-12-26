@@ -38,6 +38,8 @@ export function grow(i,j){
   const d=shore(x,z)
   if(kind!==2&&d<(x>900&&x<1300&&abs(z)<500?16:8))return
   const y=ground(x,z),moisture=r()
+  // The tropical forest gives way to bare basalt above the foothills.
+  if(abs(x+7550)<840&&abs(z+2400)<750&&(y>116||y>52&&moisture<(y-52)/64))return
   if(kind===2&&y>sea+1.8)return
   const tall=kind===0?.84+r()*.43:kind===1?.67+r()*.66:.56+r()*.59
   const base=kind===2?(d<0?sea-.28:y-.12):y

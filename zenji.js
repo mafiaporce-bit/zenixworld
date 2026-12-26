@@ -69,7 +69,7 @@ export function makeZenji(scene,day,craft){
    bindPoint=position;`)
   shader.fragmentShader='varying float vFinish;varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
    #include <roughnessmap_fragment>
-   roughnessFactor=vFinish;
+   roughnessFactor=abs(vFinish-.49)<.01 ? .543 : vFinish;
    if(vFinish>.81){
     vec3 freq=bindPoint*17.;
     float t=length(fwidth(freq));
@@ -81,7 +81,13 @@ export function makeZenji(scene,day,craft){
      outgoingLight+=diffuseColor.rgb*vec3(.135,.122,.119);
      outgoingLight+=rim*vec3(.092,.042,.028);
     }
-    if(abs(vFinish-.49)<.01)outgoingLight+=vec3(.019,.024,.032)*rim;
+    if(abs(vFinish-.49)<.01){
+     float stripe=(bindPoint.x*bindPoint.z+.28*bindPoint.y*bindPoint.y)*2.83;
+     float filterWidth=fwidth(stripe);
+     float fine=sin(stripe)*.064+sin(stripe*.76)*.035;
+     outgoingLight*=1.+fine*(1.-smoothstep(.5,3.,filterWidth));
+     outgoingLight+=vec3(.014,.016,.022)*rim;
+    }
     if(vFinish>.81)outgoingLight+=(.042+rim*.071)*diffuseColor.rgb;
     #include <opaque_fragment>`)
  }
@@ -114,7 +120,16 @@ export function makeZenji(scene,day,craft){
     f.push(finish)
     if(child)weights.push(read()/255)
    }
-   if(child)flex.push({child,start,weights})
+   if(child){
+     // Skip rigid vertices outside the influence range. The jaw only
+     // needs the lower third of the face, even during a broad smile.
+     const left=weights.findIndex(w=>w>0)
+     if(left>=0){
+      let right=weights.length
+      while(right>left&&!weights[right-1])right--
+      flex.push({child,start:start+left,weights:weights.slice(left,right)})
+     }
+    }
   }
   for(const [part,{p,c,i,f,flex}] of catalog){
    const geo=new T.BufferGeometry()
@@ -176,6 +191,28 @@ export function makeZenji(scene,day,craft){
  const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(ink),color:0x10131c,transparent:true,opacity:.55,depthWrite:false})
  const shadow=new T.Mesh(new T.PlaneGeometry(68,39),shadowMat)
  shadow.rotation.x=-PI*.5;shadow.position.set(-1,1.1,0);root.add(shadow)
+ // Small contact shadows underneath each sole track the rolling steps.
+ const groundContact=new T.InstancedMesh(new T.PlaneGeometry(20,30),shadowMat,2)
+ groundContact.frustumCulled=false
+ const stamp=new T.Object3D(),footV=V(),footQ=new T.Quaternion()
+ root.add(groundContact)
+ function footprints(){
+  let i=0
+  for(const {thigh,shin,ankle} of limbs){
+   footQ.copy(thigh.quaternion).multiply(shin.quaternion)
+   footV.copy(ankle.position).applyQuaternion(footQ)
+     .addScaledVector(jointPoint.copy(shin.position).applyQuaternion(thigh.quaternion),1)
+     .add(thigh.position)
+   footQ.multiply(ankle.quaternion)
+   footV.add(jointPoint.set(0,-6,-3.7).applyQuaternion(footQ)).applyQuaternion(body.quaternion).add(body.position)
+   const f=1-soft((footV.y-2.1)/11)
+   stamp.position.set(footV.x,.95,footV.z)
+   stamp.rotation.set(-PI*.5,0,ankle.rotation.y)
+   stamp.scale.set(.83*f+.005,1.08*f+.005,1);stamp.updateMatrix()
+   groundContact.setMatrixAt(i++,stamp.matrix)
+  }
+  groundContact.instanceMatrix.needsUpdate=true
+ }
  const spray=group(root,0,92,0)
  spray.userData.noReflection=true
  const foamMat=new T.MeshBasicMaterial({color:day?0xd5fbff:0x92d8ff,transparent:true,opacity:.76,depthWrite:false})
@@ -381,12 +418,15 @@ export function makeZenji(scene,day,craft){
   }
   flex(hippo?.815:.35)
  }
- function blink(t){
+ function blink(t,smile=0){
+  const breath=.45+.31*sin(t*2.36+.2)+.12*sin(t*1.71-1.2)+.08*cos(t*4.86)
+  // A tiny shift between a relaxed mouth and a delighted smile.
+  joints.Smile.rotation.x=.028-.033*breath-.019*smile
   const u=(t+1.85)%8.3
   // The eyelids close for a short blink, with a slightly slower reopening.
   const close=(d,width)=>1-abs(d)/(width*(d<0?.79:1.21))
   const amount=max(0,close(u-1,.105),close(u-5.44,.091))
-  for(const eye of eyes)eye.scale.y=1-.966*soft(amount)
+  for(const eye of eyes)eye.scale.y=(1-.943*soft(amount))*(1-.046*smile+.021*sin(.9*t))
  }
  // Blend each action from the current walk cycle. The shoulders, elbows,
  // knees and ankles retain the rig's existing soft joint deformation.
@@ -486,6 +526,8 @@ export function makeZenji(scene,day,craft){
   root.visible=s.mode==='zenji'||riding
   const dt=min(.08,max(0,t-previous));previous=t
   if(!root.visible)return
+  body.rotation.set(0,0,0)
+  groundContact.visible=false
   if(riding){mount(t,s);return}
   if(root.parent!==scene)scene.add(root)
   root.scale.setScalar(.01);saddle.visible=life.visible=false
@@ -496,8 +538,14 @@ export function makeZenji(scene,day,craft){
   const jump=!swim&&abs(s.vy)>.01
   cycle+=dt*(swim?3.4+moving*2.15:tau*(.73+.61*moving+1.17*run+.41*sprint))
   const phase=sin(cycle),breath=sin(t*2.53),bounce=moving*(.5-.5*cos(2*cycle))
-  const rest=swim||jump?0:1-moving,shift=rest*(.38+.62*sin(t*1.14+.6)),liftHead=s.orbit?.05:.012
-  blink(t)
+  const rest=swim||jump?0:1-moving,shift=rest*(.38+.62*sin(t*1.14+.6)),liftHead=.011
+  // A glance towards the camera fades as his attention returns to the trail.
+  const relativeAngle=(s.yaw||0)+(s.orbit||0)-(s.facing??s.yaw??0)
+  const front=soft((-cos(relativeAngle)-.68)/.31),
+    interest=(tree||jump||swim?0:front)*(.66+.34*cos(t*1.66-.22))
+  const lookY=-sin(relativeAngle)*interest*(.35-.193*moving)
+  const lookX=interest*(.094-.058*moving)
+  blink(t,interest+.207*run)
   body.position.set(swim?0:1.13*cos(cycle)*moving+1.34*shift,57.8+(swim?1.19*sin(2*cycle):jump?-1.5:bounce*(2.28+run*2.8)),0)
   if(!swim&&!jump){
    const q=(cycle/tau)%.5
@@ -505,12 +553,18 @@ export function makeZenji(scene,day,craft){
    const walkH=53.06+3.72*(.5-.5*cos(2*cycle))
    const jogH=54.92-3.61*cos(2*tau*(q-contact*.5))+sprint*1.86
    body.position.y=57.72*(1-moving)+moving*(walkH*(1-run)+jogH*run)
-   body.position.x=1.2*(1-moving)*shift+moving*(1.51-.78*run)*sin(cycle)
+   body.position.x=1.11*(1-moving)*shift+moving*(1.57-.68*run)*sin(cycle+.041)
+   // Pelvis leads the weight transfer, opposite shoulder swings through.
+   body.rotation.y=tree?0:moving*(.061+.018*run)*cos(cycle-.038)
+   body.position.z=moving*(.48+.17*run)*sin(2*cycle-.26)
   }
   torso.rotation.set(swim?-.28-.12*moving:-.032-moving*.065-run*.12+.013*breath,
-    swim?.27*phase:.139*cos(cycle+.18+.49*run)*moving+rest*.039*sin(t*.85+.49),swim?.096*cos(cycle):.032*cos(cycle)*moving+.033*shift)
+    swim?.27*phase:-body.rotation.y+(.108+.042*run)*cos(cycle+.047+.18*run)*moving+rest*.047*sin(t*.85+.49)+.21*lookY,
+    swim?.096*cos(cycle):.026*cos(cycle+.21)*moving+.031*shift+.011*sin(t*1.48+.017))
   torso.scale.y=1+.007*breath
-  head.rotation.set(-torso.rotation.x+.02*breath+liftHead,-.71*torso.rotation.y+.091*sin(t*.91)*(1-moving),.025*sin(1.6*t)-.071*shift)
+  head.rotation.set(-torso.rotation.x+.021*breath+liftHead+lookX-.017*moving*sin(2*cycle-.51),
+    -.81*(body.rotation.y+torso.rotation.y)+.081*sin(t*.91)*(1-.78*moving)+lookY,
+    .023*sin(1.6*t)-.049*shift+.029*interest-.018*moving*cos(cycle-.09))
   shadow.visible=!tree&&!swim&&!jump
   spray.visible=!!swim
   for(const {side,arm,elbow,hand,thigh,shin,ankle} of limbs){
@@ -526,13 +580,16 @@ export function makeZenji(scene,day,craft){
     arm.rotation.set(.87+.94*back,0,side*(.92+.72*phase*side))
     elbow.rotation.set(.66+.32*stride,0,0)
    }else{
-    const swing=side*cos(cycle+.18+.49*run)
-    arm.rotation.set(-.14-swing*moving*(.391+.31*run)-.18*run+.049*rest*side,side*-.043,side*(.237+.018*breath+.041*run)+.017*shift)
-    elbow.rotation.set(.386+moving*.21+run*.72+rest*.065*side+.165*swing*moving,-side*.211,-side*(.178-.112*moving))
+    const swing=side*cos(cycle+.023+.15*run)
+    const trail=side*sin(cycle-.064)
+    arm.rotation.set(-.127-swing*moving*(.344+.29*run)-.201*run+.044*rest*side+.017*sin(2.13*t+side),
+      side*(-.065-.055*moving+.094*run*swing),side*(.232+.018*breath+.063*run+.027*moving*trail)+.021*shift)
+    elbow.rotation.set(.316+moving*.136+run*.694+rest*.073*side+(.094*trail-.068*swing)*moving,
+      -side*(.195+.106*run-.094*trail*moving),-side*(.154-.08*moving+.10*run))
     bend+=rest*(.103-.064*side*shift)
     lift+=rest*(.044+.037*side)
    }
-   hand.rotation.set(.061+.038*sin(t*1.73+side),-side*(.145+.23*moving),side*.014)
+   hand.rotation.set(.045+.049*sin(t*1.73+side)-.107*stride*moving,-side*(.184+.193*moving),side*(.021-.073*back*moving))
    const spread=side*(.069+.014*rest)-.026*shift
    thigh.rotation.set(lift+.23*bend,0,spread,'ZXY')
    shin.rotation.set(-bend,0,0)
@@ -547,7 +604,9 @@ export function makeZenji(scene,day,craft){
   }
   if(tree)canopyPose(t,tree)
   if(!swim&&!jump&&s.actionFood&&(!tree||tree.mode==='perch'))gather(t,s.actionFood,moving)
-  flex(s.actionFood ? .67:.089+.454*moving+.15*run)
+  flex(s.actionFood ? .67:.093+.021*sin(2.19*t)+.228*moving+.249*run)
+  groundContact.visible=shadow.visible
+  if(groundContact.visible)footprints()
   if(swim){
    for(let i=0;i<beads.count;i++){
     const q=(t*(1.19+.68*moving)+i*.618)%1,angle=i*2.4+q*.66

@@ -1,3 +1,4 @@
+import {porticos,stoneGrain} from './portico.js'
 import * as T from './three.js'
 import {randomizer,clamp} from './shift.js'
 const pi=Math.PI,rand=randomizer(39211),pick=a=>a[Math.floor(rand()*a.length)]
@@ -177,8 +178,10 @@ function batch(scene,map=null,add=false){
 }
 function skyline(scene,buildings){
  const facades=accents.map((_,i)=>batch(scene,facade(i))),roofs=batch(scene,roof()),parts=batch(scene),brands=new Map(),beacons=[],haze=[]
+ const arcade=porticos(scene,false,stoneGrain())
  const dark='#131e38', edge='#364266'
  for(const bld of buildings){
+  arcade.add(bld,bld.h)
   const {x,z,w,d,h,style,site,sign,platform}=bld
   const a=x-w/2,b=x+w/2,l=z-d/2,r=z+d/2
   const accent=accents[style],walls=facades[style]
@@ -255,6 +258,7 @@ function skyline(scene,buildings){
  // Center the cross-streets on multiples of 84.
  streets.offset.set(.5,.5)
  return function(t,camera){
+  arcade.update(camera)
   pins.material.opacity=.65+.32*Math.sin(t*4)
   for(const m of sprites)m.visible=m.position.distanceToSquared(camera.position)<280*280
  }

@@ -38,7 +38,7 @@ function cartography(){
   c.fillStyle='#8fb385';c.fill()
   if(b)for(const [u,color] of [[.84,'#598e73'],[.66,'#397760'],[.45,'#296150'],[.22,'#215244']]){
    if(b.h<105&&u<.6)break
-   path(u);c.fillStyle=color;c.fill()
+   path(u);c.fillStyle=b.name==='Volcano Island'&&u<.67?(u<.25?'#ff8c40':u<.51?'#442f34':'#775045'):color;c.fill()
   }
   else{
    c.fillStyle='#466369';c.fillRect(at(-840),at(-840),1680*scale,1680*scale)
@@ -74,8 +74,8 @@ function craft(ctx,x,y,yaw,k){
  ctx.restore()
 }
 export function navigatorRadar(ctx,s){
- const size=36
- ctx.save();ctx.rotate(s.yaw)
+ const size=36,angle=s.yaw+(s.mode==='zenji'?s.orbit:0)
+ ctx.save();ctx.rotate(angle)
  ctx.fillStyle='#071e31';ctx.fillRect(-260,-260,520,520)
  ctx.drawImage(cartography(),-at(s.x)*360/size,-at(s.z)*360/size,side*360/size,side*360/size)
  ctx.strokeStyle='#dbffff4f';ctx.lineWidth=2
@@ -88,8 +88,8 @@ export function navigatorRadar(ctx,s){
  }
  ctx.restore()
  ctx.save();ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 28px Telemetry'
- ctx.fillText('N',sin(s.yaw)*145,9-cos(s.yaw)*145);ctx.restore()
- craft(ctx,0,0,0,1.3)
+ ctx.fillText('N',sin(angle)*145,9-cos(angle)*145);ctx.restore()
+ craft(ctx,0,0,s.mode==='zenji'?(s.facing??s.yaw)-angle:0,1.3)
 }
 export function makeAtlas(game,close){
  const {s}=game,canvas=$('chart'),ctx=canvas.getContext('2d')
@@ -109,7 +109,7 @@ export function makeAtlas(game,close){
   ctx.save()
   ctx.fillStyle='#e3f6f6';ctx.font='bold 30px Grotesk, sans-serif';ctx.textAlign='center'
   ctx.lineJoin='round';ctx.lineWidth=9;ctx.strokeStyle='#061f28cb'
-  for(const [title,x,z] of [['Nova',-1650,-1310],['Snowcrown',-3900,-14100],['Aurora',5820,-25170],['Dune Sea',21500,700],['Cloud Forest',-14230,-6200],['Dragon Island',7120,2220],['Crescent',-14020,13210],['Lotus',2550,25530],['Oasis',25830,12130],['Icefall',-25370,-25440]]){
+  for(const [title,x,z] of [['Nova',-1650,-1310],['Volcano',-8030,-3650],['Snowcrown',-3900,-14100],['Aurora',5820,-25170],['Dune Sea',21500,700],['Cloud Forest',-14230,-6200],['Dragon Island',7120,2220],['Crescent',-14020,13210],['Lotus',2550,25530],['Oasis',25830,12130],['Icefall',-25370,-25440]]){
     ctx.strokeText(title,at(x),at(z));ctx.fillText(title,at(x),at(z))
   }
   ctx.fillText('N',side-50,82)

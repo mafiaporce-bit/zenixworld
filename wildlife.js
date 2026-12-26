@@ -1,3 +1,4 @@
+import {meadowArt} from './meadowArt.js'
 import {capuchin} from './monkey.js'
 import {safari} from './safari.js'
 import {wildlifeShadow} from './shadows.js'
@@ -6,8 +7,48 @@ import {wildlifeShadow} from './shadows.js'
 import * as T from './three.js'
 const {sin,cos,PI,max,min,abs}=Math,TAU=PI*2,V=T.Vector3
 const tusk=0xe8d8b4,dark=0x1f1814,eye=0x110e0b,white=0xf1e6d2
+// Fit the remeshed torsos to the same leg pivots as the low-detail rigs.
+// Keep the separate eyes, fingertips, toe pads, wings and facial features
+// so they can still respond to the rider, steps, bites and calls.
+function continuousHide(kind,xyz,pigment,bones,indices){
+ const src=atob(meadowArt[kind]),buffer=new ArrayBuffer(src.length),bytes=new Uint8Array(buffer)
+ for(let i=0;i<src.length;i++)bytes[i]=src.charCodeAt(i)
+ const d=new DataView(buffer),n=d.getUint16(0,true),color=new T.Color()
+ const verts=[],rgb=[],joint=[],faces=[],leg=[],bird=kind===7||kind===8
+ let coat=0
+ for(let i=0,start=0;i<indices.length;){
+  // Each loft is an independent connected component in the detail rig.
+  const a=i
+  let end=start
+  do{end=max(end,indices[i],indices[i+1],indices[i+2]);i+=3}while(i<indices.length&&indices[i]<=end)
+  const k=bones[4*start],count=end+1-start
+  if(k===0&&(!bird||count>=160))coat=bones[4*start+3]
+  else if(k>0&&k<=4&&count>=176&&(kind!==11||k>=3))leg[k]=bones.slice(4*start,4*start+4)
+  else{
+   const off=verts.length/3-start
+   for(let z=start*3;z<(end+1)*3;z++){verts.push(xyz[z]);rgb.push(pigment[z])}
+   for(let z=start*4;z<(end+1)*4;z++)joint.push(bones[z])
+   for(let z=a;z<i;z++)faces.push(indices[z]+off)
+  }
+  start=end+1
+ }
+ const base=verts.length/3
+ let i=2
+ for(let j=0;j<n;j++,i+=9){
+  const x=d.getInt16(i,true)*.0002,y=d.getInt16(i+2,true)*.0002,z=d.getInt16(i+4,true)*.0002
+  verts.push(x,y,z)
+  color.setRGB(bytes[i+6]/255,bytes[i+7]/255,bytes[i+8]/255,T.SRGBColorSpace)
+  rgb.push(color.r,color.g,color.b)
+  const f=leg[(x>0?1:2)+(z<0?0:2)]
+  if(f&&y<f[1]&&abs(z-f[2])<f[1]*.69&&abs(x)>.02)joint.push(f[0],f[1],f[2],y<f[1]*.59||kind===4?f[3]:coat)
+  else joint.push(0,0,0,coat)
+ }
+ for(;i<bytes.length;i+=2)faces.push(base+d.getUint16(i,true))
+ return [verts,rgb,joint,faces]
+}
 function anatomy(kind,distant){
- const xyz=[],pigment=[],indices=[],bones=[],color=new T.Color()
+ let xyz=[],pigment=[],indices=[],bones=[]
+ const color=new T.Color()
  let joint=0,pivot=0,anchor=0,pattern=0
  function bind(part=0,y=0,z=0,coat=0){joint=part;pivot=y;anchor=z;pattern=coat}
  function vertex(x,y,z,c,k=1){
@@ -182,7 +223,7 @@ function anatomy(kind,distant){
   bind(9,1.55,1.5)
   limb([[0,1.61,1.51,.097],[0,1.55,1.849,.091],[0,1.35,1.938,.058],[0,1.131,1.966,.045],[0,1.024,1.976,.02]],back)
  }else if(kind===1){
-  const skin=0x8a8072,shade=0x746b61,ear=0x82776d
+  const skin=0x807671,shade=0x685b54,ear=0x746a65
   spine([[-1.82,2.38,.16,.32],[-1.74,2.36,.693,.874],[-1.593,2.31,.828,1.104],[-1.32,2.306,.97,1.244],[-1.17,2.29,1.014,1.272],[-.931,2.261,1.081,1.28],[-.56,2.21,1.117,1.297],
    [.05,2.19,1.188,1.345],[.59,2.156,1.19,1.32],[1.24,2.215,1.06,1.23],
    [1.531,2.233,.951,1.111],[1.818,2.21,.756,.898],[2.036,2.176,.485,.592],[2.113,2.185,.253,.327],[2.135,2.191,.03,.04]],skin,30)
@@ -194,22 +235,30 @@ function anatomy(kind,distant){
    limb([[s*.448,2.703,-2.322,.139],[s*.529,2.49,-2.401,.231,.333],[s*.51,2.254,-2.539,.245,.326],
     [s*.464,2.141,-2.667,.185,.212],[s*.481,2.13,-2.795,.088]],skin,16)
    oval(s*.574,2.79,-2.494,.153,.12,.219,skin)
-   oval(s*.641,2.763,-2.611,.078,.055,.088,shade)
+   oval(s*.641,2.763,-2.611,.088,.061,.092,0x382925)
    limb([[s*.709,2.769,-2.443,.007],[s*.719,2.855,-2.56,.039],[s*.669,2.868,-2.651,.044],[s*.53,2.84,-2.712,.008]],skin,9)
-   eyes(s*.659,2.772,-2.643,.043,s)
+   eyes(s*.671,2.773,-2.662,.047,s)
+   if(!distant){
+    // Curved outer lid, the fine lower rim and sunken temporal folds.
+    limb([[s*.706,2.77,-2.674,.014],[s*.691,2.806,-2.691,.013],[s*.656,2.824,-2.694,.016],[s*.611,2.813,-2.67,.008]],0x43352d,8)
+    for(let j=0;j<4;j++){
+     const r=.005+j*.001
+     limb([[s*.688,2.771-j*.016,-2.663,.003],[s*.724,2.774-j*.024,-2.625,r],[s*.731,2.794-j*.037,-2.521,.002]],shade,6)
+    }
+   }
    limb([[s*.724,2.781,-2.541,.011],[s*.694,2.742,-2.627,.021],
     [s*.639,2.738,-2.679,.016],[s*.607,2.777,-2.684,.004]],skin,10)
    limb([[s*.452,2.327,-2.581,.139],[s*.495,2.18,-2.753,.126],[s*.532,2.093,-2.903,.119],[s*.595,2.022,-3.054,.102],[s*.649,1.981,-3.186,.089],[s*.692,1.979,-3.352,.073],[s*.716,2.012,-3.49,.056],[s*.717,2.103,-3.662,.031],[s*.698,2.213,-3.784,.004]],tusk)
    bind(8,2.7,-1.67)
    // Large folded, lobed pinnae, with a dark, softly scalloped border.
-   const N=distant?19:42
+   const N=distant?21:62
    for(let j=0;j<=9;j++){
     const q=(j+.004)/9,base=xyz.length/3
     for(let i=0;i<N;i++){
      const a=i*TAU/N,f=q*(1+.038*sin(a*5)+.026*sin(a*9)+.011*sin(a*17))
-     const x=.919+f*(.918+.361*sin(a))*cos(a),y=2.697+f*1.137*sin(a)
-     const z=-2.006+.384*f*cos(a)+.193*q*q+.045*cos(a*8)*q*q+.013*cos(a*13)*q*q+.055*sin(q*8.)
-     vertex(s*x,y,z,j===9?shade:ear,.91+.126*sin(7*a)*q+.061*cos(a*17)*q)
+     const x=.89+f*(1.073+.41*sin(a))*cos(a),y=2.687+f*1.12*sin(a)+.059*f*f*sin(a*3.3)
+     const z=-2.045+.421*f*cos(a)+.192*q*q+.076*cos(a*8+.91*q)*q*q+.017*cos(a*13)*q*q+.059*sin(q*8.)-.21*max(0,sin(a))**3*q*q
+     vertex(s*x,y,z,j===9?0x564841:ear,.89+.153*sin(7*a)*q+.061*cos(a*17)*q)
     }
     if(j)stitch(base,N)
    }
@@ -225,6 +274,10 @@ function anatomy(kind,distant){
   oval(-.043,.795,-3.77,.093,.091,.062,skin)
   for(const s of [-1,1])oval(-.043+s*.032,.815,-3.813,.023,.042,.039,dark)
   bind(9,2.51,1.83)
+  if(!distant)for(let j=0;j<24;j++){
+   const u=Math.sin(j*4.79),w=Math.cos(j*4.79)
+   limb([[u*.034,.884,2.218+w*.037,.008],[u*.084,.619,2.263+w*.083,.009],[u*.123,.488+.071*w,2.296+w*.085,.0015]],j%3?0x322820:0x4b3931,5)
+  }
   limb([[0,2.58,1.81,.11],[0,2.25,2.175,.079],[0,1.18,2.213,.045],[0,.78,2.235,.083,.12,dark],[0,.53,2.266,.02]],shade)
  }else if(kind===2||kind===6){
   const jaguar=kind===6,gold=jaguar?0xd5933f:0xc9792c,buff=jaguar?0xe4b062:0xe69b43,chin=0xded1b9
@@ -252,6 +305,10 @@ function anatomy(kind,distant){
    oval(.219*s,1.282,-.993,.113,.121,.091,dark)
    oval(.221*s,1.277,-1.06,.073,.078,.046,0x9c5e47)
    oval(.222*s,1.326,-.936,.053,.058,.035,chin)
+   if(!jaguar&&!distant)for(let j=0;j<5;j++){
+    const t=j*.02
+    limb([[s*.161,1.031+t,-1.31,.082],[s*.245,.939+t,-1.265,.057],[s*.31,.865+t,-1.159,.002]],chin,9)
+   }
    if(jaguar){
     oval(s*.215,.913,-1.257,.127,.124,.148,chin)
     for(let i=0;i<8;i++)oval(s*(.116+.028*(i%3)),.957-.019*(i/3|0),-1.526+.011*(i%3),.006,.006,.009,dark,6,4)
@@ -262,9 +319,10 @@ function anatomy(kind,distant){
     oval(.146*s,1.176,-1.402,.078,.014,.036,0xf7d287)
     limb([[s*.183,1.097,-1.412,.016],[s*.203,1.059,-1.393,.012],[s*.259,1.015,-1.331,.007]],dark,7)
    }else{
-    oval(.13*s,1.117,-1.35,.072,.05,.078,dark)
-    eyes(.138*s,1.116,-1.413,.032,s,0xb48032)
-    oval(.134*s,1.177,-1.352,.093,.022,.039,chin)
+    oval(.144*s,1.119,-1.401,.071,.043,.065,dark,16)
+    eyes(.147*s,1.117,-1.454,.032,s,0xd09538)
+    oval(.146*s,1.175,-1.398,.079,.018,.044,chin,16)
+    limb([[s*.173,1.096,-1.425,.013],[s*.18,1.059,-1.403,.012],[s*.243,1.011,-1.342,.003]],dark,7)
    }
    oval(.093*s,.936,-1.428,.107,.089,.113,chin,17)
    for(let i=0;i<3;i++){
@@ -277,7 +335,7 @@ function anatomy(kind,distant){
   bind(9,.87,.895,jaguar?2:0)
   const tail=[]
   for(let j=0;j<=22;j++){
-   const t=j/22,r=.071-.035*t
+   const t=j/22,r=j===22?.003:j===21?.031:.067-.028*t
    tail.push([.122*sin(t*6),.922-(jaguar?.586:.691)*sin(2.49*t),.894+(jaguar?.953:1.162)*t,r,r,(j%4<2&&(!jaguar||j>12))||j>=20?dark:gold])
   }
   limb(tail,gold,10)
@@ -326,6 +384,7 @@ function anatomy(kind,distant){
   bind(9,h+.193,.919*f)
   limb([[0,h+.172*f,.911*f,.04],[0,h-.13,1.111*f,.038],[0,h-.364,1.136*f,.057,.066,dark],[0,h-.609,1.153*f,.019,.03,dark]],coat)
  }
+ if(!distant&&kind>0)[xyz,pigment,bones,indices]=continuousHide(kind,xyz,pigment,bones,indices)
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
  geo.setAttribute('baseTone',new T.Float32BufferAttribute(pigment,3))
@@ -341,7 +400,7 @@ function anatomy(kind,distant){
 export function animalMesh(kind,day,clock,distant=false){
  const geometry=anatomy(kind,distant)
  const mat=new T.ShaderMaterial({
-  side:T.DoubleSide,fog:true,extensions:{derivatives:true},defines:{ANIMAL:kind},
+  side:T.DoubleSide,fog:true,extensions:{derivatives:true},defines:{ANIMAL:kind,SCULPT:kind&&!distant?1:0},
   uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),clock,sunPower:{value:0},shadeMap:{value:null},sunMatrix:{value:new T.Matrix4()}},
   vertexShader:`
    #include <fog_pars_vertex>
@@ -361,7 +420,7 @@ export function animalMesh(kind,day,clock,distant=false){
     motion*=1.-leap;
     vec3 p=position,N=normal;
     // Soften the shoulder blend where the moving legs meet the ribcage.
-    if(joint.x>.5&&joint.x<4.5){
+    if(SCULPT==0&&joint.x>.5&&joint.x<4.5){
      float top=smoothstep(.5,1.,p.y/joint.y);
      p.x*=1.-.109*top;
      N=mix(N,vec3(sign(p.x),.123,.208*sign(p.z)),.683*top);
@@ -384,6 +443,30 @@ export function animalMesh(kind,day,clock,distant=false){
     #endif
     float upper=smoothstep(.08,.82,p.y);
     bool leg=joint.x>.5&&joint.x<4.5;
+    // Feather the animated shoulder into the same continuous ribcage.
+    float skin=1.;
+    #if SCULPT == 1 && ANIMAL != 7 && ANIMAL != 8
+     if(leg){
+      float h=position.y/root.x;
+      float edge=abs(position.z-root.y)/root.x;
+      float dome=1.-smoothstep(.231,.565,edge);
+      float shaft=1.-smoothstep(.36,.63,h);
+      skin=mix((1.-smoothstep(.49,.998,h))*dome,1.,shaft*(1.-smoothstep(.26,.461,edge)));
+      skin*=1.-smoothstep(.54,.658,edge);
+      float inner=smoothstep(.014,.158,abs(position.x));
+      skin*=mix(1.,inner,smoothstep(.25,.49,h));
+      #if ANIMAL == 2 || ANIMAL == 6
+       skin*=1.-smoothstep(.159,.394,edge)*smoothstep(.22,.397,h);
+      #elif ANIMAL == 5
+       skin=mix(1.,skin,smoothstep(.55,.76,h));
+      #elif ANIMAL == 11
+       skin=mix(1.,skin,smoothstep(.40,.66,h));
+      #endif
+      #if ANIMAL == 11
+       if(joint.x<3.)skin=1.;
+      #endif
+     }
+    #endif
     if(joint.x<.5){
      p.x*=1.+breathing;
      #if ANIMAL == 2 || ANIMAL == 6
@@ -421,6 +504,10 @@ export function animalMesh(kind,day,clock,distant=false){
      float foot=smoothstep(.71,.93,t),elbow=4.*t*(1.-t);
      float reach=cycle*(pace.x+pace.z*p.x)*(1.-leap);
      float fold=(fore?-.112:.114)*air;
+     #if ANIMAL == 2 || ANIMAL == 6
+      // These cats reach further with the leading shoulder than the hips.
+      reach=clamp(reach,-.66,.66);
+     #endif
      #if ANIMAL == 7 || ANIMAL == 8
       // Fold the ankle behind the shin and keep the toe ahead at touchdown.
       fold=.195*air;
@@ -435,6 +522,19 @@ export function animalMesh(kind,day,clock,distant=false){
      p.x-=cycle*pace.z*root.y*t;
      p.y+=air*root.x*lift*mix(t,1.,foot);
      p.y+=air*root.x*.042*cos(fly*3.14159265)*elbow;
+     // Roll through the toe during push-off and level out before contact.
+     float rocker=sin(6.28318*fly)*air*foot*(.25+run*.24);
+     #if ANIMAL < 2 || ANIMAL == 10
+      rocker*=.52;
+     #endif
+     vec2 pad=vec2(.044*root.x,root.y+reach);
+     p.yz=turn(rocker)*(p.yz-pad)+pad;
+     N.yz=turn(rocker)*N.yz;
+     // In deep water the front feet pull down as the rear feet tuck.
+     float paddle=smoothstep(.69,.982,wet)*motion;
+     float arc=6.2831853*q;
+     p.z+=paddle*t*(root.x*.224*cos(arc)-.42*reach);
+     p.y+=paddle*t*root.x*(.22-.142*sin(arc)-.082*air);
      N.yz=turn(-(reach/root.x+(1.-2.*t)*fold*2.)*(1.-foot))*N.yz;
      // A little extra clearance for the tucked paws at full gallop.
      #if ANIMAL > 1
@@ -504,6 +604,10 @@ export function animalMesh(kind,day,clock,distant=false){
        float reach=idle*smoothstep(.63,1.,cos(time*.537+1.9));
        p.y+=f*.114*cos(time*1.29-f)+.952*curl-.562*reach*f*f;
        p.z+=.199*reach*f*f;
+       // A raised tip clears the waterline. The end follows the base.
+       float snorkel=smoothstep(.23,.89,wet);
+       p.y+=snorkel*f*(1.456+.129*sin(time*1.316-f));
+       p.z-=snorkel*f*(.419+.078*cos(time*.978-f));
        // Raise from the base first, then straighten the lower trunk.
        float arc=voice*(.52+1.36*f);
        p.yz=turn(arc)*(p.yz-vec2(2.94,-2.48))+vec2(2.94,-2.48);
@@ -565,8 +669,10 @@ export function animalMesh(kind,day,clock,distant=false){
        browse=-.061+.027*bite;
        if(joint.x==7.){
         float tip=smoothstep(.37,1.,clamp((2.73-position.y)/2.68,0.,1.));
-        p.y+=eating*tip*(.51+.36*bite);
-        p.z+=eating*tip*(.38+.18*bite);
+        float curl=clamp(.57+.61*sin(clock*4.13+seed),0.,1.);
+        float take=action.y<0.?1.:curl;
+        p.y+=eating*tip*(-.407+take*1.495+.049*bite);
+        p.z+=eating*tip*(.31+take*.585+.037*bite);
        }
       #elif ANIMAL == 5
        // Extend the neck, then tilt the short muzzle into the foliage.
@@ -617,11 +723,21 @@ export function animalMesh(kind,day,clock,distant=false){
       p.z+=.093*bound;
      #endif
     }
+    if(leg){
+     vec3 rest=position;
+     rest.x*=1.+breathing;
+     #if ANIMAL == 2 || ANIMAL == 6
+      rest.y+=.067*bound*smoothstep(.38,.862,position.z);
+      rest.z+=.093*bound*smoothstep(.05,1.,position.z);
+     #endif
+     p=mix(rest,p,skin);
+     N=normalize(mix(normal,N,skin));
+    }
     p.y+=upper*(bob+breathing);
     if(leg){
      float correction=joint.x<1.5?plant.x:joint.x<2.5?plant.y:joint.x<3.5?plant.z:plant.w;
      float reach=1.-smoothstep(.137,.921,position.y/joint.y);
-     p.y+=correction*reach;
+     p.y+=correction*reach*skin;
     }
     p.x+=upper*sway;
     vec4 world=instanceMatrix*vec4(p,1.);
@@ -698,7 +814,7 @@ export function animalMesh(kind,day,clock,distant=false){
       }
       if(part==8.){
        fold=.37*(1.-smoothstep(.04,.31,abs(sin(azimuth*27.+.4*grain+pos.y*4.))));
-       base*=vec3(1.05,.942,.91);
+       base*=vec3(1.025,.948,.923);
       }
       float crack=noise(tex*43.+fleck*.631);
       float pore=1.-smoothstep(.026,.163,abs(crack-.5));
@@ -710,7 +826,12 @@ export function animalMesh(kind,day,clock,distant=false){
        float vein=abs(sin(atan(e.y,e.x)*18.+length(e)*4.6+grain*.51));
        base*=1.-.118*(1.-smoothstep(.014,.25,vein))*closeDetail;
       }
-      sheen=.057;
+      if(part==7.||part==8.){
+       float blush=smoothstep(.77,1.,noise(tex*48.41+seed+.74*grain))*closeDetail;
+       float pigment=part==8.?smoothstep(1.,1.82,abs(pos.x)):1.-smoothstep(.53,1.82,pos.y);
+       base+=vec3(.089,.034,.025)*blush*pigment;
+      }
+      sheen=.055;
      #else
       float neck=1.-smoothstep(.05,.431,abs(pos.z+1.05));
       float foot=leg?1.-smoothstep(.23,.704,pos.y):0.;
@@ -738,7 +859,7 @@ export function animalMesh(kind,day,clock,distant=false){
      N=normalize(N-(ivory||eye?.05:.65)*sign(det)*gradient);
      if(ivory)base=tone*(.98+grain*.085);
      if(eye)base=tone;
-     if(leg)base*=.79+.233*smoothstep(.54,1.16,pos.y)+.096*smoothstep(.27,.54,abs(pos.x));
+     if(leg)base*=.881+.113*smoothstep(.54,1.16,pos.y)+.067*smoothstep(.27,.54,abs(pos.x));
      if(part==5.&&tone.r<.029)sheen=.44;
     #else
      float fur=noise(vec2(uv.x*48.+grain,uv.y*184.+fleck))-.5;
@@ -774,14 +895,23 @@ export function animalMesh(kind,day,clock,distant=false){
       }
      #elif ANIMAL == 7 || ANIMAL == 8
       if(coat>11.5){
-       float vane=abs(sin(133.*pos.y+21.*pos.z+3.11*grain));
-       float feather=sin(31.*pos.y+7.7*pos.z+seed);
+       float vane=abs(sin(197.*pos.y+36.*pos.z+7.9*grain+29.*pos.x));
+       float feather=sin(45.*pos.y+9.5*pos.z+seed+2.89*grain);
+       base*=.84+.21*smoothstep(-.43,.56,N.y)+.102*grain;
+       if(part>10.5){
+        float fringe=smoothstep(.097,.442,pos.z-.081*grain-.019*fleck);
+        #if ANIMAL == 7
+         base=mix(base,vec3(.931,.791,.597),fringe*.92);
+        #else
+         base=mix(base,vec3(.761,.087,.113),fringe*.681);
+        #endif
+       }
        base*=1.+.095*feather+closeDetail*(vane-.5)*.26;
       }
      #elif ANIMAL == 9
       if(coat>12.5){
        float belly=1.-smoothstep(.978,1.065,pos.y+.03*grain+.04*pos.z);
-       if(part<.5)base=mix(base,vec3(.842,.776,.676),belly);
+       base=mix(base,vec3(.842,.776,.676),belly*(1.-smoothstep(.38,.659,abs(pos.z))));
        if(part>.5&&part<4.5){
         float ankle=smoothstep(.13,.19,pos.y)*(1.-smoothstep(.261,.317,pos.y));
         base=mix(base,vec3(.052,.03,.018),ankle);
@@ -831,10 +961,10 @@ export function animalMesh(kind,day,clock,distant=false){
        base=mix(base,vec3(.009,.007,.006),mask);
       }
      #else
-      if(abs(coat-7.)<.25){
+      if(abs(coat-7.)<.25&&abs(pos.z)<.594){
        float line=.924+.19*pos.z*pos.z+.033*grain+.012*fur;
        float band=abs(pos.y-line);
-       base=mix(base,vec3(.829,.721,.568),1.-smoothstep(line-.105,line-.034,pos.y));
+       base=mix(base,vec3(.829,.721,.568),(1.-smoothstep(line-.105,line-.034,pos.y))*(1.-smoothstep(.263,.523,abs(pos.z))));
        base=mix(base,vec3(.071,.036,.023),(1.-smoothstep(.039,.083,band))*(1.-smoothstep(.339,.68,abs(pos.z))));
       }
       if(coat>8.5){
@@ -843,8 +973,22 @@ export function animalMesh(kind,day,clock,distant=false){
       }
      #endif
      base*=1.+.168*grain+.109*fleck+closeDetail*(.316*fur+.23*strand+.134*fine);
-     sheen=.024;
+     float coatLight=.029;
+     if(coat<0.){
+      // A short glossy highlight on dark irises and a warm catchlight.
+      coatLight=.377;
+     }else if(part<8.9&&tone.r>.023){
+      float layer=smoothstep(.094,.886,N.y);
+      float dapples=noise(uv*7.3+grain*.67)-.5;
+      base*=vec3(.847,.871,.916)+vec3(.187,.142,.093)*layer+.132*dapples;
+      float fringe=pow(1.-abs(dot(N,V)),3.);
+      base+=vec3(.159,.114,.063)*fringe*(.87+.77*strand);
+     }
+     sheen=coatLight;
     #endif
+    float coatFilm=wet*(1.-smoothstep(.174,.94,pos.y*.47));
+    base*=1.-.257*coatFilm;
+    sheen+=.141*coatFilm;
     float sunlight=max(0.,dot(N,L)+fine*.051);
     float shade=occlusion(cameraPosition-ray,.00162);
     sunlight*=1.-shade*.84;
