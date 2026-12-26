@@ -1,3 +1,5 @@
+import {skyStart,coastStart,inGardens} from './skylands.js'
+import {stepCarpet} from './carpetFlight.js'
 import {createCanopy,grove} from './canopy.js'
 import {canJumpAnimal,jumpAnimal} from './herds.js'
 import {bridgeName,bridgeStarts} from './bridges.js'
@@ -39,10 +41,10 @@ for(let i=-10;i<10;i++)for(let j=-10;j<10;j++){
 export const solids=[...buildings,...shoreStructures]
 const inside=(b,x,z,pad)=>abs(x-b.x)<b.w*.5+pad&&abs(z-b.z)<b.d*.5+pad
 export const ceiling=1200
-export const boostSpeed=s=>s.mode==='dragon'?148:s.mode==='eagle'?82:s.mode==='jet'?310:s.mode==='boat'?s.vehicle.top:110
+export const boostSpeed=s=>s.mode==='carpet'?134:s.mode==='dragon'?148:s.mode==='eagle'?82:s.mode==='jet'?310:s.mode==='boat'?s.vehicle.top:110
 const pad={name:'Board rocket',x:2120,y:26,z:80}
 const lair={name:'Sky dragon',x:3408,y:2.3,z:2340,yaw:PI}
-export const nameOf=s=>s.vehicle?.name||({pad:'ZENIX rocket',rocket:'ZENIX rocket',whale:'Whale',zenji:'Zenji',drone:'Scout drone',sub:'Submarine',dolphin:'Dolphin',dragon:'Sky dragon',eagle:'Eagle',jet:'Spaceplane',orbit:'Starship'})[s.mode]||s.mode
+export const nameOf=s=>s.vehicle?.name||({carpet:'Flying carpet',pad:'ZENIX rocket',rocket:'ZENIX rocket',whale:'Whale',zenji:'Zenji',drone:'Scout drone',sub:'Submarine',dolphin:'Dolphin',dragon:'Sky dragon',eagle:'Eagle',jet:'Spaceplane',orbit:'Starship'})[s.mode]||s.mode
 export function makeShift(cue=()=>{}){
  const s={phase:'menu',mode:'drone',t:0,free:true,builds:[],rides:createRides(buildings),boats:createBoats(),cranes:createCranes(),herds:createHerds(),near:[],places:new Set(),friends:new Set(),travel:0}
  const {ship,shipLabel,dock,truckMain,truckText,freightKey,tickTrucks,harbor,chooseTruck}=createFreight(s,take,tell,cue)
@@ -57,12 +59,12 @@ export function makeShift(cue=()=>{}){
   restoreHeight()
   resetInput()
   lockedUntil=0;priorHit=null;hitTime=-10
-  Object.assign(s,{waterZone:'',waterHint:'',waterDepth:0,birds:[],launch:0,dip:null,canDive:false,airLeft:null,surfaced:false,recoil:0,bump:null,facing:null,bank:0,pitch:0,speed:0,boost:false,vx:0,vy:0,vz:0,vyJump:0,look:0,orbit:0,limitHint:'',portrait:false,swimming:false,depth:0,underwater:false})
+  Object.assign(s,{cruise:false,glide:0,waterZone:'',waterHint:'',waterDepth:0,birds:[],launch:0,dip:null,canDive:false,airLeft:null,surfaced:false,recoil:0,bump:null,facing:null,bank:0,pitch:0,speed:0,boost:false,vx:0,vy:0,vz:0,vyJump:0,look:0,orbit:0,limitHint:'',portrait:false,swimming:false,depth:0,underwater:false})
  }
  function tell(text){s.note=text;s.until=s.t+2.8}
  function find(){
   const targets=[]
-  if(!s.tree&&['drone','zenji','eagle','dragon','animal','ride','boat','sub','dolphin'].includes(s.mode)){
+  if(!s.tree&&['carpet','drone','zenji','eagle','dragon','animal','ride','boat','sub','dolphin'].includes(s.mode)){
    const check=(kind,obj,range,dY=0)=>{
     if(obj===s.vehicle||s.mode==='dragon'&&kind==='dragon')return
     if(abs(s.x-obj.x)>range||abs(s.z-obj.z)>range)return
@@ -108,11 +110,11 @@ export function makeShift(cue=()=>{}){
   if(s.mode==='drone')s.recoil=.23+.26*force
   cue(type==='bird'||type==='animal'||type==='walker'?'soft':type==='tree'||type==='leaves'?'branch':type==='splash'||type==='shore'?'splash':'touch',force)
  }
- const profiles={drone:[3.05,1.33,2.52],eagle:[1.64,.61,1.74],dragon:[4.2,1.56,4.19],jet:[6.9,2.71,3.29]}
+ const profiles={carpet:[1.46,.83,1.49],drone:[3.05,1.33,2.52],eagle:[1.64,.61,1.74],dragon:[4.2,1.56,4.19],jet:[6.9,2.71,3.29]}
  function conflict(x,z,bottom,top,r,walking){
   const hit=obstacle(x,z,bottom,top,r,walking)||machinery(s,x,z,bottom,top,r)
   if(hit)return hit.type
-  if(bottom>33&&abs(x)<1500)return
+  if(bottom>33&&(abs(x)<1500||inGardens(x,z)))return
   for(const a of s.herds){
    if(abs(x-a.x)>14||abs(z-a.z)>14||bottom>a.y+a.height||top<a.y)continue
    const dist=animalClearance(a,x,z)
@@ -150,6 +152,7 @@ export function makeShift(cue=()=>{}){
   s.depth=max(0,sea-s.y)
   s.underwater=submerged()
   s.area=hypot(s.x-1232,s.z-255)<44?'Coral Garden':region(s.x,s.z)
+  if(inGardens(s.x,s.z))s.area=s.y<86?'Karst Coast':'Sky Gardens'
   if(s.vehicle?.truck===true&&!s.vehicle.aboard&&!s.vehicle.airborne&&!s.vehicle.wading)s.area=bridgeName(s.x,s.z)||s.area
   if(hypot(s.x-grove.x,s.z-grove.z)<23)s.area=grove.name
   if(s.area!=='Open Ocean')s.places.add(s.area)
@@ -174,6 +177,12 @@ export function makeShift(cue=()=>{}){
   const distance=a=>hypot(s.x-a.x,s.z-a.z)+(a.young?12:0)+(a.wet>.04?16:0)
   const next=group.sort((a,b)=>distance(a)-distance(b))[0]
   if(next)take('animal',next)
+ }
+ function flyCarpet(place='sky'){
+  if(s.phase!=='flight')return
+  const p=place==='coast'?coastStart:skyStart
+  jump(p);take('carpet');s.cruise=true
+  s.until=0
  }
  function take(mode,obj=null,toShore=false){
   if(s.phase!=='flight')return
@@ -232,6 +241,8 @@ export function makeShift(cue=()=>{}){
    s.y=mode==='sub'?-22:-13;startDip()
   }else if(mode==='dragon'){
    s.vehicle=null;s.friends.add('Sky dragon');s.x=3408;s.z=2345;s.y=14;s.yaw=PI
+  }else if(mode==='carpet'){
+   s.y=min(ceiling,max(s.y,ground(s.x,s.z)+3.5,sea+3.5))
   }else if(mode==='drone'||mode==='eagle'||mode==='jet'){
    if(prev==='ride')s.y+=7
    if(prev==='boat'){
@@ -246,7 +257,7 @@ export function makeShift(cue=()=>{}){
   clearLanding()
   if(mode==='zenji'&&s.swimming)s.surfaced=true
   sync();find();cue('button')
-  tell(beach?'Walking on the beach':mode==='dragon'?'Dragon befriended!':nameOf(s))
+  tell(mode==='carpet'?'Tap Cruise to fly forward':beach?'Walking on the beach':mode==='dragon'?'Dragon befriended!':nameOf(s))
  }
  function jump(p){
   if(!p)return
@@ -263,6 +274,7 @@ export function makeShift(cue=()=>{}){
   jump(typeof point==='object'?point:ports[0]);cue('start')
  }
  function interact(target=s.near[0]){
+  if(s.mode==='carpet'&&!arguments.length){s.cruise=!s.cruise;cue('button');return}
   if(s.tree||target?.kind==='nature'){
    if(!arguments.length&&s.tree)canopy.release(true)
    else canopy.action(target)
@@ -284,6 +296,7 @@ export function makeShift(cue=()=>{}){
   else if(s.mode!=='drone')take('drone')
  }
  function actionLabel(){
+  if(s.mode==='carpet')return s.cruise?'Hover':'Cruise'
   if(s.tree)return s.tree.mode==='perch'?'Jump down':({climb:'Climbing…',approach:'To the tree…',swing:'Swinging…',down:'Climbing down…',fall:'Jumping…'})[s.tree.mode]
   if(s.vehicle?.truck===true)return truckText(s.vehicle)
   if(s.vehicle===ship)return shipLabel()
@@ -299,6 +312,8 @@ export function makeShift(cue=()=>{}){
   return s.mode==='zenji'?s.swimming?'Walk ashore':'Jump':s.mode==='sub'?'Dolphin':s.mode==='dolphin'?'Leap':s.mode==='drone'?'Explore':'Drone'
  }
  function key(k){
+  if(k==='Digit6'){flyCarpet('sky');return}
+  if(k==='KeyI'&&s.mode==='carpet'){flyCarpet(inGardens(s.x,s.z)&&s.y>=86?'coast':'sky');return}
   if(k==='KeyN'&&(s.beachside&&s.mode==='zenji'||['sub','dolphin'].includes(s.mode)&&s.near.some(q=>q.kind==='whale'))){take('whale');return}
   if(k==='KeyJ'&&s.tree){canopy.release(true);return}
   if(k==='KeyJ'&&s.mode==='animal'&&!s.canDive){if(jumpAnimal(s.vehicle))cue('leap');return}
@@ -337,6 +352,7 @@ export function makeShift(cue=()=>{}){
   else{s.yaw-=rad;s.swivel=clamp(s.swivel-rad*4,-1,1)}
  }
  function moveBody(dt,I){
+  if(s.mode==='carpet')return stepCarpet(s,dt,I,conflict,bump,ceiling,tell)
   const {mode}=s,walking=mode==='zenji',water=mode==='sub'||mode==='dolphin'||mode==='whale'
   const {f,r,up,boost}=I,mag=hypot(f,r),norm=max(1,mag)
   const maxV=walking?(boost?8.8:3.75)*(s.waterZone==='shallow'?.89:s.waterZone==='deeper'?.68:s.waterZone?.80:1):water?(boost?32:14):boost?boostSpeed(s):mode==='jet'?125:mode==='eagle'?34:mode==='dragon'?62:50
@@ -494,7 +510,7 @@ export function makeShift(cue=()=>{}){
   }
   if(m==='crane'){r=clamp(r-turn+s.swivel,-1,1);s.swivel*=exp(-dt*6)}
   else if(m==='animal'||m==='boat'||m==='ride')r=clamp(r-turn,-1,1)
-  else s.yaw+=turn*dt*1.65
+  else if(m!=='carpet')s.yaw+=turn*dt*1.65
   if(m==='zenji'&&s.orbit&&(f||r)){
    // A selfie opens facing the player. Turn Zenji to follow the view
    // on the first step so a forward gesture always moves into the scene.
@@ -502,8 +518,8 @@ export function makeShift(cue=()=>{}){
   }
   if(f||r||up||turn)s.portrait=false
   const input={r,f,up,boost,turn}
-  s.boost=boost&&!!(r||f||up)
-  if(!s.canDive)s.look=clamp(s.look+dt*up*.89,-.62,.89)
+  s.boost=boost&&!!(r||f||up||m==='carpet')
+  if(!s.canDive&&m!=='carpet')s.look=clamp(s.look+dt*up*.89,-.62,.89)
   if(m==='orbit'){
    moveSpace(s,dt,input);s.places.add('Orbit');return
   }
@@ -535,5 +551,5 @@ export function makeShift(cue=()=>{}){
   find()
   s.travel+=hypot(x-s.x,z-s.z)
  }
- return {s,keys,stick,look,pan,resetInput,key,jump,update,start,take,chooseAnimal,chooseTruck,driveBridge,jumpReady,canopy,tell,interact,actionLabel,harbor}
+ return {s,keys,stick,look,pan,resetInput,key,jump,update,start,take,flyCarpet,chooseAnimal,chooseTruck,driveBridge,jumpReady,canopy,tell,interact,actionLabel,harbor}
 }

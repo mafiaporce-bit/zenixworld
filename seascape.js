@@ -380,6 +380,11 @@ function water(uniforms,day,webgl2){
     float shoal=beach+(bank-.5)*92.+(clear-.5)*16.;
     vec3 body=mix(deep,reef,smoothstep(-210.,-50.,shoal));
     body=mix(body,shelf,smoothstep(-91.,-5.,shoal)*(.68+.32*clear));
+    #if DAY
+     float lagoon=1.-smoothstep(.51,1.,length((p-vec2(1450.,-2230.))/vec2(1090.,1270.))+.14*(bank-.5));
+     vec3 shallows=mix(vec3(.001,.137,.17),vec3(.016,.553,.46),smoothstep(.24,.74,bank+.18*(clear-.5)));
+     body=mix(body,shallows,lagoon*.94);
+    #endif
     body*=.79+.31*bank+.18*clear+.82*swell.z+dot(slope,vec2(.25,-.49));
     body=mix(body,sand,smoothstep(-12.,2.,beach+slope.y*3.));
     float caustic=min(field(bed*.061+seaC.rg*.039+t*.004).b,field(turn(bed)*.093+.017*seaA.xy-t*.01).b);

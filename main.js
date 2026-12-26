@@ -70,8 +70,8 @@ function settings(){
  const interrupted=saved&&read('active',false)
  document.body.classList.toggle('interrupted',interrupted)
  set('continue',interrupted?'▶　Keep playing':'Continue exploring')
- if(interrupted&&$('continue').nextElementSibling!==$('play'))$('play').before($('continue'))
- else if(!interrupted&&$('continue').nextElementSibling===$('play'))$('hero').append($('continue'))
+ if(interrupted&&$('continue').nextElementSibling!==$('startRow'))$('startRow').before($('continue'))
+ else if(!interrupted&&$('continue').nextElementSibling===$('startRow'))$('hero').append($('continue'))
 }
 function callAnimal(){
  if(mode!=='play'||muted)return
@@ -153,6 +153,7 @@ async function start(which=0){
 function launch(which){
  game.start(which==='resume'&&history?history:ports[which]||ports[0])
  if(which==='resume'&&restoreProgress(game)){game.update(.001);return}
+ if(which==='carpet')game.flyCarpet('sky')
  if(which==='zenji'){
   game.jump({x:1911,z:753,y:9,yaw:Math.PI})
   game.take('zenji');s.orbit=Math.PI
@@ -177,6 +178,7 @@ function garden(){
 }
 $('whales').onclick=()=>start('whale')
 $('rocket').onclick=()=>start('rocket')
+$('fly').onclick=()=>start('carpet')
 $('playZenji').onclick=()=>start('zenji');$('play').onclick=()=>start();$('wharf').onclick=()=>start('crane');$('boats').onclick=()=>start('boat');$('hippos').onclick=()=>start(1);$('continue').onclick=()=>start('resume')
 function tile(container,label,emoji,fn){
  const el=document.createElement('button')
@@ -189,6 +191,9 @@ function activities(){
  $('safari').replaceChildren()
  $('freight').replaceChildren()
  $('chooser').scrollTop=0
+ tile('freight','Flying carpet','<svg class="rug"><use href="#carpetI"/></svg>',()=>game.take('carpet'))
+ tile('freight','Sky Gardens','🏞️',()=>game.flyCarpet('sky'))
+ tile('freight','Karst Coast','🌊',()=>game.flyCarpet('coast'))
  tile('freight','Monkey Grove','🌴',()=>{game.jump(grove);game.take('zenji')})
  tile('freight','Bridges','🌉',()=>pause('roads'))
  tile('freight','Submarine','🤿',()=>game.take('sub'))
@@ -262,6 +267,7 @@ for(const [kind,title,emoji] of [['home','Island hut','🏡'],['tree','Palm tree
 function handle(k){
  if(mode==='loading')return
  if(mode==='menu'){
+  if(k==='Digit6')start('carpet')
   if(k==='Enter'||k==='KeyF'||k==='Space')start(read('active',false)&&hasProgress()?'resume':0)
   if(k==='ArrowLeft'||k==='ArrowRight')sky(biome==='ruins'?'neon':'ruins')
   return
@@ -275,7 +281,7 @@ function handle(k){
  if(k==='KeyH'&&!game.harbor())return callAnimal()
  if(k==='KeyB'&&s.vehicle?.truck!==true)return pause('builder')
  const old=s.mode;game.key(k)
- if(k==='KeyL'||k==='KeyZ'||old!==s.mode||s.mode==='animal'&&k==='Space'){controls.reset();hintUntil=s.t+5}
+ if(k==='Digit6'||k==='KeyI'&&s.mode==='carpet'||k==='KeyL'||k==='KeyZ'||old!==s.mode||s.mode==='animal'&&k==='Space'){controls.reset();hintUntil=s.t+5}
 }
 addEventListener('keydown',e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return
@@ -341,6 +347,7 @@ function mark(){
  let fins=0
  for(const term of [...s.near].sort((a,b)=>Number(special(b))-Number(special(a)))){
   if(s.vehicle?.truck===true&&s.vehicle.auto||s.vehicle?.atlas&&(s.vehicle.docking||term.obj===s.vehicle.truck||term.kind==='crane'))continue
+  if(s.mode==='carpet'&&(term.dist>68||count>=1||s.speed>68))continue
   if(!term.on||term.kind==='whale'&&fins>=2)continue
   if(count===(s.mode==='animal'||s.portrait?3:buttons.length))break
   const x=term.px,y=term.py-(special(term)?25:0)
@@ -366,11 +373,15 @@ function mark(){
  }
  for(;count<buttons.length;count++){buttons[count].hit=null;buttons[count].hidden=true}
 }
-const hints={pad:'Press Launch to fly to space',rocket:'Hold on for liftoff',whale:'Surface to swim up · Ashore to walk on the beach',crane:'Dock Atlas to load the ship · To truck fills a truck',boat:'Push up to sail · Tap a whale to dive with it',drone:'Move with the stick · Swipe to turn, climb or descend',zenji:'Walk with the stick · Swipe to turn',animal:'Tap another animal or choose Switch',sub:'Tap a whale to ride · Swipe to change depth',orbit:'Cruise between planets · Drone returns to Earth',dragon:'Swipe up to climb · Hold Boost to soar'}
+const hints={carpet:'Steer diagonally to climb or dive in a turn',pad:'Press Launch to fly to space',rocket:'Hold on for liftoff',whale:'Surface to swim up · Ashore to walk on the beach',crane:'Dock Atlas to load the ship · To truck fills a truck',boat:'Push up to sail · Tap a whale to dive with it',drone:'Move with the stick · Swipe to turn, climb or descend',zenji:'Walk with the stick · Swipe to turn',animal:'Tap another animal or choose Switch',sub:'Tap a whale to ride · Swipe to change depth',orbit:'Cruise between planets · Drone returns to Earth',dragon:'Swipe up to climb · Hold Boost to soar'}
 function draw(){
  const markPoint=engine.render(s,frameTime)
  mark()
  set('ride',nameOf(s))
+ const carpet=s.mode==='carpet'
+ $('hud').classList.toggle('magic',carpet)
+ show('carpetTrip',carpet)
+ if(carpet)set('carpetTrip',s.area==='Sky Gardens'?'🌊 Coast':'🏞️ Sky')
  const launch=s.mode==='rocket',harbor=game.harbor(),crane=s.mode==='crane',atlasBoat=s.vehicle?.atlas
  const swimming=s.swimming||s.canDive||['whale','dolphin','sub'].includes(s.mode)
  const secondaryDive=s.canDive&&s.dip==null&&game.actionLabel()!=='Dive'
@@ -428,10 +439,10 @@ function draw(){
  if(launch)set('countdown',s.launch>=3?'GO!':Math.ceil(3-s.launch))
  show('animalCall',!muted&&['animal','dolphin','sub','whale'].includes(s.mode))
  set('district',s.area)
- set('info',s.tree?'🌿 '+Object.values(s.basket).reduce((a,b)=>a+b,0)+' picked':launch?Math.round(s.speed*3.6)+' km/h · '+Math.round(s.y-4)+' m':s.mode==='pad'?'Ready':harbor&&(truck||crane||harbor.sail||harbor.loading||harbor.sailing)?harbor.info:Math.round(s.speed*3.6)+' km/h'+(s.mode==='drone'||s.underwater?' · '+Math.round(s.underwater?s.depth:s.y+4)+' m':''))
+ set('info',s.tree?'🌿 '+Object.values(s.basket).reduce((a,b)=>a+b,0)+' picked':launch?Math.round(s.speed*3.6)+' km/h · '+Math.round(s.y-4)+' m':s.mode==='pad'?'Ready':harbor&&(truck||crane||harbor.sail||harbor.loading||harbor.sailing)?harbor.info:Math.round(s.speed*3.6)+' km/h'+(carpet||s.mode==='drone'||s.underwater?' · '+Math.round(s.underwater?s.depth:s.y+4)+' m':''))
  set('go',game.actionLabel())
- set('goIcon',s.tree?'↘':truck?icons[s.vehicle.name]:atlasBoat?'🚢':s.dip!=null?'🌊':s.mode==='pad'?'🚀':launch?'◉':(s.mode==='whale'||s.canDive&&!s.near.length)?'🌊':s.mode==='crane'?'📦':s.near.length?icon(s.near[0]):s.mode==='drone'?'🌍':s.mode==='zenji'?'👟':s.mode==='dolphin'?'🌊':s.mode==='jet'?'🚀':'↗')
- set('clue',s.waterHint?'':s.tree?s.tree.mode==='perch'?'Swipe to look around · Tap a vine to swing':'':options.length&&s.t<hintUntil?'Tap the grass or a tree to explore':truck?s.vehicle.auto?'Hold Boost to speed up the ramp':s.t<hintUntil?'Push forward to drive · Pull back to reverse':'':s.mode==='drone'&&s.area==='Coral Garden'&&s.t<hintUntil?'Tap a whale to ride through the reef':harbor?.sail&&crane&&s.vehicle.ship?(s.vehicle.auto?'Hold Boost to speed up the lift':'Load ship, then sail to the other island'):atlasBoat&&s.t<hintUntil?'Undock to steer or choose the other island':s.dip!=null?'Tap Surface to rise · Ashore to walk':s.mode==='zenji'&&s.beachside&&s.t<hintUntil?'Use the stick to walk · Ride whale to swim':s.t<hintUntil?hints[s.mode]||'Move with the stick · Swipe to turn':'')
+ set('goIcon',carpet?s.cruise?'❚❚':'▶':s.tree?'↘':truck?icons[s.vehicle.name]:atlasBoat?'🚢':s.dip!=null?'🌊':s.mode==='pad'?'🚀':launch?'◉':(s.mode==='whale'||s.canDive&&!s.near.length)?'🌊':s.mode==='crane'?'📦':s.near.length?icon(s.near[0]):s.mode==='drone'?'🌍':s.mode==='zenji'?'👟':s.mode==='dolphin'?'🌊':s.mode==='jet'?'🚀':'↗')
+ set('clue',s.waterHint||carpet&&(s.until>s.t||!s.cruise)?'':s.tree?s.tree.mode==='perch'?'Swipe to look around · Tap a vine to swing':'':options.length&&s.t<hintUntil?'Tap the grass or a tree to explore':truck?s.vehicle.auto?'Hold Boost to speed up the ramp':s.t<hintUntil?'Push forward to drive · Pull back to reverse':'':s.mode==='drone'&&s.area==='Coral Garden'&&s.t<hintUntil?'Tap a whale to ride through the reef':harbor?.sail&&crane&&s.vehicle.ship?(s.vehicle.auto?'Hold Boost to speed up the lift':'Load ship, then sail to the other island'):atlasBoat&&s.t<hintUntil?'Undock to steer or choose the other island':s.dip!=null?'Tap Surface to rise · Ashore to walk':s.mode==='zenji'&&s.beachside&&s.t<hintUntil?'Use the stick to walk · Ride whale to swim':s.t<hintUntil?hints[s.mode]||'Move with the stick · Swipe to turn':'')
  show('message',s.until>s.t&&s.note!==s.area&&s.note!==nameOf(s))
  if(s.until>s.t)set('message',s.note)
  if(frame%5===0){

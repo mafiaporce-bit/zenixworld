@@ -11,6 +11,14 @@
 </head>
 <body>
 <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+<symbol id="carpetI" viewBox="0 0 48 40">
+ <g stroke-linecap="round" stroke-linejoin="round" stroke="#ffdc72" stroke-width="2">
+ <path d="m8 30-3 4m7-3-3 5m7-4-2 5M33 8l2-4m2 5 3-4m1 6 4-4" fill="none"/>
+ <path d="M3 28C21 30 22 8 32 8L45 13C34 17 36 38 16 33Z" fill="#c51c41"/>
+ <path d="M11 28Q21 26 28 14L38 15Q31 20 29 26L20 31Z" stroke-width="1.4" fill="#951538"/>
+ <path d="m21 25 3-5 5-1-2 5Z" fill="#40d9cd"/>
+ </g><path fill="#fff8bc" stroke="none" d="M11 3Q12 11 18 11Q12 12 11 20Q10 12 4 11Q10 10 11 3M21 0Q21 5 25 5Q21 6 21 10Q20 6 17 5Q20 5 21 0M39 23Q39 30 45 30Q39 30 39 37Q38 30 33 30Q38 29 39 23"/>
+</symbol>
 <symbol id="playI" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 3Q5 1 7 2L22 11Q24 12 22 13L7 22Q5 23 5 21Z"/></symbol>
 <symbol id="soundI" viewBox="0 0 24 24"><path d="M4 9H7L12 5V19L7 15H4Z M16 8Q20 12 16 16M19 5Q26 12 19 19"/></symbol>
 <symbol id="muteI" viewBox="0 0 24 24"><path d="M4 9H7L12 5V19L7 15H4Z M16 9L22 15M16 15L22 9"/></symbol>
@@ -32,7 +40,10 @@
   <h1>INFINITE<br><em>WORLDS</em></h1>
   <p>Your drone. Your friends. Your adventure.</p>
   <div class="select"><button id="jungle" aria-pressed="true">☀　Jungle coast</button><button id="neon" aria-pressed="false">☾　Neon night</button></div>
-  <button id="play" class="primary"><svg><use href="#playI"/></svg>Let’s play</button>
+  <div id="startRow">
+   <button id="play" class="primary"><svg><use href="#playI"/></svg>Let’s play</button>
+   <button id="fly" title="Fly to Sky Gardens (6)"><svg aria-hidden="true"><use href="#carpetI"/></svg>Flying carpet</button>
+  </div>
   <div class="quick"><button id="playZenji">👦🏻 Zenji</button><button id="hippos">🦛 Hippos</button><button id="wharf">🏗️ Cranes</button><button id="boats">🚤 Boats</button><button id="whales">🐋 Whale</button><button id="rocket">🚀 Rocket</button><button id="trucking">🚛 Trucks</button><button id="river">🏞️ River</button><button id="sunbird">⚓ Sunbird</button></div>
   <button id="continue" hidden>Continue exploring</button>
  </div>
@@ -49,13 +60,14 @@
  <div id="countdown" hidden></div><div id="spots"></div><div id="waypoint" hidden></div>
  <div id="message" hidden></div>
  <div id="bottom"><div id="rig"><b id="ride">Scout drone</b><div id="info"></div></div><div id="water" hidden><svg viewBox="0 0 24 24"><path d="M2 10q2.5 4 5 0t5 0t5 0t5 0M2 16q2.5 4 5 0t5 0t5 0t5 0"/></svg><b id="depthLabel"></b></div><div id="clue"></div></div>
- <div id="stick" role="application" aria-label="Movement stick"><i id="knob"></i></div>
+ <div id="stick" role="application" aria-label="Movement stick"><svg aria-hidden="true" viewBox="0 0 100 100"><path d="M46 10 50 6 54 10" transform="rotate(0 50 50)"/><path d="M46 10 50 6 54 10" transform="rotate(45 50 50)"/><path d="M46 10 50 6 54 10" transform="rotate(90 50 50)"/><path d="M46 10 50 6 54 10" transform="rotate(135 50 50)"/><path d="M46 10 50 6 54 10" transform="rotate(180 50 50)"/><path d="M46 10 50 6 54 10" transform="rotate(225 50 50)"/><path d="M46 10 50 6 54 10" transform="rotate(270 50 50)"/><path d="M46 10 50 6 54 10" transform="rotate(315 50 50)"/></svg><i id="knob"></i></div>
  <div id="buttons">
   <button id="rideWhale" hidden data-k="KeyN" title="Ride a whale (N)">🐋 Ride whale</button>
   <button id="jet" data-k="ShiftLeft"><svg><use href="#boostI"/></svg><span>Boost</span></button>
   <button id="shore" hidden data-k="KeyL" title="Walk ashore (L)">Ashore</button>
   <button id="sail" hidden data-k="KeyU" title="Undock (U)">Undock</button>
   <button id="unload" hidden data-k="KeyY" title="Unload a container (Y)">Unload</button>
+  <button id="carpetTrip" hidden data-k="KeyI" title="Fly to the coast or the sky (I)">Coast</button>
   <button id="return" data-k="KeyV"><svg><use href="#droneI"/></svg>Drone</button>
   <button id="stack" hidden data-k="KeyK" title="Stack or return (K)">Stack here</button>
   <button id="dockAction" hidden data-k="KeyT" title="Dock or load the cargo ship (T)">Dock ship</button>
@@ -99,6 +111,7 @@
  <section class="panel" id="help" hidden>
   <header><h2>How to play</h2><button class="x dismiss" aria-label="Close"><svg><use href="#closeI"/></svg></button></header>
   <div class="tips">
+   <div>✨<p><b>Flying carpet</b>Press 6 for Sky Gardens or find Flying carpet in Switch. Tilt the stick or drag to climb, dive and turn. Try diagonals! Use WASD or arrows on a keyboard. Hold Boost for speed, tap Hover to stop or Cruise to glide (Space). Press I to change scenery or C to look back.</p></div>
    <div>🕹️<p><b>Move freely</b>Use the left stick or WASD. Swipe sideways to turn. Swipe up or down and hold to fly higher or lower. Arrow keys work too.</p></div>
    <div>🦛<p><b>Ride together</b>Choose Hippos to start on a hippo. Tap another animal’s icon to ride it. Switch lets you pick any animal. Tap the speaker or press H to hear your animal.</p></div>
    <div>🏗️<p><b>Take control</b>Tap a floating icon near a crane, boat or animal. Space chooses the highlighted action. Tap Drone or press V to fly again.</p></div>

@@ -1,3 +1,4 @@
+import {skyHit,skyFloor} from './skylands.js'
 import {bridgeHit,bridgeY} from './bridges.js'
 import {terminals,roadSurface,roadY} from './freightRoad.js'
 // Spatial index for static collision shapes. Positive Y is up. Rock, trunk and
@@ -178,7 +179,7 @@ function check(list,x,z,lo,hi,r,soft){
 // runs per substep for the player and each active member of the herd.
 export function obstacle(x,z,lo,hi,r,soft=false){
  const k=id(cell(x),cell(z))
- let o=bridgeHit(x,z,lo,hi,r)||check(built.get(k),x,z,lo,hi,r,soft)||check(urban.get(k),x,z,lo,hi,r,soft)||check(kits.get(k),x,z,lo,hi,r,soft)
+ let o=skyHit(x,z,lo,hi,r)||bridgeHit(x,z,lo,hi,r)||check(built.get(k),x,z,lo,hi,r,soft)||check(urban.get(k),x,z,lo,hi,r,soft)||check(kits.get(k),x,z,lo,hi,r,soft)
  if(o||max(abs(x),abs(z))<832)return o
  // A secondary tree can sprout 11 m beyond its parent parcel.
  const m=r+28
@@ -236,6 +237,7 @@ export function machinery(s,x,z,lo,hi,r,except){
 export function platform(x,z,y){
  let surface=roadSurface(x,z);if(surface>y)surface=-Infinity
  const deck=bridgeY(x,z);if(deck<=y)surface=max(surface,deck)
+ surface=max(surface,skyFloor(x,z,y))
  const k=id(cell(x),cell(z))
  for(const bucket of [built.get(k),kits.get(k)]){
   if(!bucket)continue

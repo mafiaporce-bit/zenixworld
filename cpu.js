@@ -1,3 +1,5 @@
+import {paintSkylands,flyingRug} from './cloudLite.js'
+import {inGardens} from './skylands.js'
 import {drawBridges} from './bridgeLite.js'
 import {drawSafari} from './safariLite.js'
 import {launchLite} from './launch-lite.js'
@@ -12,10 +14,10 @@ import {sea,ground as landHeight,mainCoast,tidalCoast,mainlandHeight,islandCoast
 // Canvas flight mode for systems with WebGL disabled. Camera-space near clipping,
 // perspective texture strips and back-to-front submission of visible city blocks.
 export function software(canvas,buildings,biome='neon') {
-  const ruins=biome==='ruins'
+  const ruins=biome==='ruins',still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
   const c=canvas.getContext('2d',{alpha:false})
   const {sin,cos,abs,min,max,PI}=Math, cyan='#67f8ff',red='#ff1748',white='#edf7ff',navy='#081028'
-  let W,H,F,D,Y,X,Z,A,B,eye,t
+  let W,H,F,D,Y,X,Z,A,B,eye,t,roll=0,zoom=1,base=null
   function resize() {
     W=canvas.clientWidth||innerWidth; H=canvas.clientHeight||innerHeight
     D=min(1.5,window.devicePixelRatio||1,1650/W)
@@ -224,16 +226,20 @@ export function software(canvas,buildings,biome='neon') {
       a.fillRect(rand()*512,rand()*512,rand()*4,rand()*5)
     }
   }),'repeat'):null
+  function transform(a=1,b=0,d=0,e=1,x=0,y=0){
+    if(base){c.setTransform(...base);c.transform(a,b,d,e,x,y)}
+    else c.setTransform(D*a,D*b,D*d,D*e,D*x,D*y)
+  }
   function ground(){
     rect(0,Y,W,H,grad(Y,H,'#93b7a0','#364a39','#233b35'))
     const far=max(1,eye*F/680)
     for(let r=far;r<H-Y;r+=4){
       const depth=eye*F/(r+2),k=F/depth,m=k*(r+2)/F
       c.beginPath();c.rect(0,Y+r,W,4.5)
-      c.setTransform(D*k*A*84/512,D*m*B*84/512,-D*k*B*84/512,D*m*A*84/512,
-        D*(W/2+k*((42-X)*A-(42-Z)*B)),D*(Y+r+2+m*(depth+(42-X)*B+(42-Z)*A)))
+      transform(k*A*84/512,m*B*84/512,-k*B*84/512,m*A*84/512,
+        W/2+k*((42-X)*A-(42-Z)*B),Y+r+2+m*(depth+(42-X)*B+(42-Z)*A))
       c.fillStyle=terrain;c.fill()
-      c.setTransform(D,0,0,D,0,0)
+      transform()
     }
     rect(0,Y,W,H,grad(Y,Y+far*3,'#b3cdc0','#8db4a390','#46643900'))
   }
@@ -329,10 +335,10 @@ export function software(canvas,buildings,biome='neon') {
     for(let i=0;i<n;i++){
       const u=a+(b-a)*i/n,r=a+(b-a)*(i+1)/n,ku=k(u),kr=k(r),px=w*(r-u)
       const m=dh+v.h*.5,km=(ku+kr)/2
-      c.setTransform(D,D*m*(kr-ku)/px,0,D,D*(x+w*u),D*(Y+dh*km+m*(ku-km)))
+      transform(1,m*(kr-ku)/px,0,1,x+w*u,Y+dh*km+m*(ku-km))
       c.drawImage(tex,uv(u),0,uv(r)-uv(u),ht,0,0,px+.58,v.h*km)
     }
-    c.setTransform(D,0,0,D,0,0)
+    transform()
   }
   function tower(v){
     const {l,r,u,b,h}=v
@@ -416,6 +422,7 @@ export function software(canvas,buildings,biome='neon') {
   // the reflections continuous even across large terrain depth steps.
   function paintSea(image,fx,fy,y0,sun,dx,dz,stepX,stepZ,mistR,mistG,mistB){
     const altitude=max(.4,eye-sea)
+    const karst=ruins&&abs(X-1450)<1750&&abs(Z+2120)<1690
     for(let py=max(0,Math.floor(y0));py<h;py++){
       const rise=max(.1,py+.75-y0)/fy,d=altitude/rise
       const haze=unit((d-88)/3300),fog=haze*(1.55-.55*haze),alpha=1-fog
@@ -456,6 +463,11 @@ export function software(canvas,buildings,biome='neon') {
           foam*=1-.966*calm
           sand*=1-.46*calm
           shallow=max(shallow,.5*calm)
+        }
+        if(karst){
+          const bank=unit(1.18-((x-1430)/690)**2-((z+1793)/845)**2)
+          shallow=max(shallow,bank*(.85+.093*s+.055*grain))
+          lagoon=max(lagoon,.93*bank)
         }
         const light=(crest*crest*28-6)*chop+grain*(2+detail*5)
         let r,g,bl
@@ -552,6 +564,8 @@ export function software(canvas,buildings,biome='neon') {
       }
     }
     paintSea(image,fx,fy,y0,sun,dx,dz,stepX,stepZ,mistR,mistG,mistB)
+    if(abs(X-1450)<3650&&abs(Z+2150)<3800)
+      paintSkylands(image,viewDepth,w,h,X,Z,eye,A,B,fx,fy,y0,t,ruins,cell)
     // Carry sky colour into distant water, especially at high altitude.
     const farEdge=Y+(eye-sea)*F/far
     rect(0,Y-1,W,H,ruins?grad(Y,farEdge,'#fce6ae','#c0d9ca'):grad(Y,farEdge,'#da5381','#4c3174'))
@@ -818,12 +832,20 @@ export function software(canvas,buildings,biome='neon') {
     c.globalAlpha=1
   }
   function world(s) {
-    const elevation=max(0,s.y-140),angle=s.tree?.camera??(s.yaw+(s.orbit||0))
+    const riding=s.mode==='carpet',front=riding&&(s.orbit||s.portrait),sky=inGardens(s.x,s.z)
+    const elevation=max(0,s.y-140),angle=s.tree?.camera??(s.yaw+(front?PI:s.orbit||0))
     F=min(H*.88,W*1.07)/Math.hypot(1,elevation/300)
     const walk=s.mode==='zenji',v=s.vehicle
     let back=walk?(s.orbit?3.4:4.36):s.mode==='jet'?29:s.mode==='whale'?18:v?.back||13
     const aim=walk?.94:v?.aim||0
     Y=H*(.26-.11*min(1,elevation/380)+((walk||v?.back)?(s.look||0)*.17:0))
+    if(riding){
+      F=min(H*.84,W*.97)*(1-min(.13,s.speed/1050))/zoom
+      Y=H*(.5+(max(.062,min(.81,.303+(front?-1:1)*(s.pitch||0)*.405))-.5)/zoom)
+      back=5.2
+    }else if(sky&&s.y>95){
+      F=min(H*.82,W*.95);Y=H*.296
+    }
     A=cos(angle);B=sin(angle)
     if(!s.tree&&!s.underwater&&!['orbit','crane'].includes(s.mode)){
       for(let k=.6;k<back;k+=.62){
@@ -833,6 +855,7 @@ export function software(canvas,buildings,biome='neon') {
     }
     if(s.tree)back=s.mode==='zenji'?4.2:6.9
     X=s.x+back*B;Z=s.z+back*A;eye=s.y+(H*(walk?.756:.68)-Y)*back/F
+    if(riding)eye=s.y+.45+back*.38
     if(v?.back)eye+=aim*.38
     if(s.mode==='crane'){yard(s.vehicle,s);return}
     if(s.mode==='orbit'){space(s);return}
@@ -1096,6 +1119,30 @@ export function software(canvas,buildings,biome='neon') {
       childTee(face);zenjiHead(face)
       if(!side)for(const h of [-1,1]){beam(h*16,-68,h*13.65,-62.3,'#e3a079',5.5);oval(h*13.65,-62.3,3.34,3.46,'#f0b48c')}
     })
+  }
+  function carpetRider(face,bank,pitch,pace){
+    c.save()
+    c.translate(0,-3.5)
+    c.scale(1.24,1.24)
+    // Knees fold inwards. Feet rest on the silk while the rider balances.
+    for(const h of [-1,1]){
+      const k=h*20.6
+      beam(5*h,-2,k,face?6:-6,'#233c6e',12.8)
+      oval(k,face?6:-6,5.3,4.2,'#df9767')
+      beam(k,face?6:-6,6*h,face?12:7,'#edb183',6.3)
+      clog(6*h,face?15:10,h,false)
+    }
+    oval(0,-.5,15,8,'#223b65')
+    c.rotate(bank*.35+.025*sin(2*t));c.scale(1,1-.1*pace)
+    c.translate(0,57.8+sin(t*3.28)*.31)
+    for(const h of [-1,1]){
+      const wave=max(0,sin(t*1.5-1.16))**6*(h<0?1:0)
+      const reach=min(1,abs(bank)*1.4+.31*pace)
+      const lift=h*bank*12-28*wave-13*reach
+      childArm(h,h*(21+7*reach),-70+lift*.53,
+        h*(24+16*reach)+wave*3*sin(t*9),-52+lift+sin(t*3+h),true)
+    }
+    childTee(face);zenjiHead(face);c.restore()
   }
   function wildlife(v,rider=null){
     if(v.kind>4)return drawSafari(c,v,t,rider,seated)
@@ -1891,6 +1938,7 @@ export function software(canvas,buildings,biome='neon') {
   function controlled(s){
     const mode=s.mode
     if(mode==='drone'||!mode)return craft(s)
+    if(mode==='carpet')return flyingRug(c,s,W,H,carpetRider)
     const r=min(W*.0022,H*.0022)
     const v=s.vehicle
     if(mode==='zenji'){
@@ -2004,13 +2052,28 @@ export function software(canvas,buildings,biome='neon') {
     }
   }
   function render(s){
-    t=s.t;c.setTransform(D,0,0,D,0,0)
+    t=s.t
+    const carpet=s.mode==='carpet'
+    roll=carpet?(s.orbit||s.portrait?-1:1)*(s.bank||0)*(still?.055:.29):0
+    zoom=cos(roll)+abs(sin(roll))*max(W/H,H/W)
+    if(abs(roll)>.002){
+      const dx=D*zoom*cos(roll),dy=D*zoom*sin(roll)
+      base=[dx,dy,-dy,dx,(W*(D-dx)+dy*H)*.5,(H*(D-dx)-dy*W)*.5]
+    }else base=null
+    transform()
     if(s.mode==='rocket'||s.mode==='pad'){
       launchLite(c,W,H,s)
       for(const item of s.near||[])item.on=false
       return {x:0,y:0,behind:true}
     }
     world(s)
+    if(carpet){base=null;transform()}
+    const onScreen=p=>{
+      if(!carpet)return p
+      const x=(p.x-W*.5)*zoom,y=(p.y-H*.5)*zoom
+      p.x=x*cos(roll)-y*sin(roll)+W*.5;p.y=y*cos(roll)+x*sin(roll)+H*.5;p.k*=zoom
+      return p
+    }
     if(s.tree){
      const r=s.tree,ax=W*.5,ay=H*(s.mode==='zenji'?.756:.732)
      if(r.mode==='swing'){
@@ -2025,7 +2088,7 @@ export function software(canvas,buildings,biome='neon') {
     if(s.mode!=='crane')controlled(s)
     c.restore()
     for(const item of s.near||[]){
-      const o=item.focus||item.obj,p=project(o.x,item.y,o.z)
+      const o=item.focus||item.obj,p=onScreen(project(o.x,item.y,o.z))
       item.px=p.x;item.py=p.y;item.on=p.d>.11&&p.d<5500
       if(item.kind==='nature'||s.vehicle?.truck===true&&(o?.truck===true||item.kind==='crane')){
        const q=item.kind==='nature'?p:project(o.x,o.y+(o.truck===true?1.65:4),o.z)
@@ -2034,13 +2097,13 @@ export function software(canvas,buildings,biome='neon') {
        item.hitHeight=max(23,min(H*.21,q.k*(item.action==='grass'?.29:2)))
       }
       if(item.kind==='whale'||item.kind==='pad'){
-        const pad=item.kind==='pad',q=project(item.obj.x,pad?38:item.obj.y,item.obj.z)
+        const pad=item.kind==='pad',q=onScreen(project(item.obj.x,pad?38:item.obj.y,item.obj.z))
         item.hitX=q.x;item.hitY=q.y;item.hitRadius=max(25,min(min(W,H)*.27,q.k*(pad?6:item.obj.size*.45)))
         item.hitHeight=pad?max(35,min(H*.45,29*q.k)):max(22,item.hitRadius*.58)
       }
     }
     if(s.pin){
-      const p=project(s.pin.x,landHeight(s.pin.x,s.pin.z)+15,s.pin.z)
+      const p=onScreen(project(s.pin.x,landHeight(s.pin.x,s.pin.z)+15,s.pin.z))
       return {x:p.x,y:p.y,behind:p.d<.11||p.d>5500}
     }
     return {x:0,y:0,behind:false}

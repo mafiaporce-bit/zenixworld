@@ -6,7 +6,7 @@ import {carryTruck} from './freight.js'
 
 const key='infinite.zenji.checkpoint',version=1
 const groups={ride:'rides',animal:'herds',boat:'boats',crane:'cranes'}
-const modes=['drone','zenji','dragon','eagle','jet','sub','whale','dolphin','orbit','rocket','pad',...Object.keys(groups)]
+const modes=['carpet','drone','zenji','dragon','eagle','jet','sub','whale','dolphin','orbit','rocket','pad',...Object.keys(groups)]
 const pose='x y z yaw'
 const player=pose+' t elapsed travel orbit facing look launch dip airLeft riseDepth diveOffset baseHeight vyJump'
 const rig=pose+' pitch bank spin distance home bins deliveries departure vy cycle'
@@ -65,7 +65,7 @@ function snapshot(s){
  const data={
   version,mode:s.mode,area:s.area,vehicle:group?s[group].indexOf(s.vehicle):null,
   whale:s.mode==='whale'?s.vehicle?.id||'garden':null,
-  player:{...numbers(s,player,true),...flags(s,'portrait swimming surfaced canDive underwater diveReady manualDepth')},
+  player:{...numbers(s,player,true),...flags(s,'cruise portrait swimming surfaced canDive underwater diveReady manualDepth')},
   landing:tree?numbers(tree.floor,'x y z'):null,
   perch:tree?.mode==='perch'?{id:tree.to.id,angle:tree.angle,camera:tree.camera}:null,
   pin:point(s.pin),dockPin:!!s.pin&&s.pin===s.dockPin,
@@ -123,7 +123,7 @@ function prepare(s,data){
  }:null
  const pin=point(data.pin)
  const world={
-  ...numbers(p,player,true),...flags(p,'portrait swimming surfaced canDive underwater diveReady manualDepth'),
+  ...numbers(p,player,true),...flags(p,'cruise portrait swimming surfaced canDive underwater diveReady manualDepth'),
   mode:m,area:label(data.area),vehicle,pin,dockPin:data.dockPin?pin:null,
   places:new Set(data.places.map(label)),friends:new Set(data.friends.map(label)),basket:numbers(data.basket,fruit),
   earth:m==='orbit'?{...numbers(data.earth,pose),pin:point(data.earth.pin),fromRocket:!!data.earth.fromRocket}:null,

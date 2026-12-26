@@ -1,3 +1,5 @@
+import {makeCarpet} from './carpetArt.js'
+import {makeSkylands} from './skylandArt.js'
 import {makeCanopyArt} from './canopyArt.js'
 import {makeBridges} from './bridgeArt.js'
 import {makeRoads} from './freightRoadArt.js'
@@ -129,6 +131,7 @@ export function graphics(canvas,buildings,biome="neon"){
  let aspect=1,w=1,h=1,fast=0,resolution=low?.65:1,frames=0,elapsed=0
  const fx=lens(renderer,low,day)
  const ocean=makeSeascape(scene,day,renderer.capabilities.isWebGL2),groves=makeGroves(scene,day),port=makeMarina(scene,day,ocean)
+ const carpet=makeCarpet(scene,day,low),skylands=makeSkylands(scene,day,low)
  const orchard=makeCanopyArt(scene,day),bridges=makeBridges(scene,day),trucks=makeTrucks(scene,day),roads=makeRoads(scene,day)
  const dock=makeDock(scene,day),zenji=makeZenji(scene,day,drone.group),wings=makeWings(scene,day)
  const launch=makeLaunch(scene,day),birds=makeBirds(scene,day)
@@ -205,12 +208,12 @@ export function graphics(canvas,buildings,biome="neon"){
    if(freighter)cameraMode.boat=[49+9*portrait,32+portrait*5,6.2]
    if(helm)cameraMode.boat=[(v.kind===4?3.54:4.38)*v.scale,(v.kind===4?5.09:4.83)*v.scale,v.helmSeat[1]+.49*v.scale]
    const follow=cameraMode[mode]||(v&&v.back?[v.back,v.raise,v.aim]:null)
-   drone.group.visible=!under&&!helm&&!pad
+   drone.group.visible=!under&&!helm&&!pad&&mode!=='carpet'
    drone.group.scale.setScalar(player?1:mode==='zenji'?.105:mode==='animal'?.164:mode==='ride'?.175:.39)
    const travel=mode==='zenji'?1:mode==='boat'?v.radius*.66:mode==='animal'?(2.4+v.scale*.4):mode==='ride'?2.55:5.7
    if(player||mode==='crane')pilot.set(x,y+.097*sin(t*2.1),z)
    else pilot.set(x+c*travel,y+(mode==='boat'?v.aim+3.4:mode==='animal'?v.aim+1.28:mode==='zenji'?1.34:1.9)+.09*sin(2.15*t),z-q*travel)
-   if(!player&&mode!=='crane'&&!under){
+   if(!player&&mode!=='carpet'&&mode!=='crane'&&!under){
     // Give the companion a clear hover location above large swimmers.
     if(mode==='animal'&&v.kind<=1)pilot.y=max(pilot.y,v.y+(v.kind?4.2:2.69)*v.scale)
     const r=drone.group.scale.x*2.98
@@ -230,6 +233,23 @@ export function graphics(canvas,buildings,biome="neon"){
    }
    if(drone.group.visible)drone.update(t,dt,boost&&player,clamp(speed/boostSpeed(s)))
    if(pad)launch.camera(s,eye,aim)
+   else if(mode==='carpet'){
+    // Pitch about the rider. Leave a little of the turn ahead in view.
+    const angle=a-bank*(still?.04:.18)
+    const q=sin(angle),c=cos(angle),rise=sin(pitch)*(s.orbit?-1:1)
+    const tilt=.373-.74*rise,span=5.16+portrait*1.63+fast*.63
+    const back=cos(tilt)*span,dy=sin(tilt)*span
+    let reach=1
+    for(let i=1;i<=14;i++){
+     const f=i/14,X=x+q*back*f,Z=z+c*back*f,Y=y+.46+dy*f
+     if(ground(X,Z)>Y-.24||obstacle(X,Z,Y-.22,Y+.22,.26,true)||machinery(s,X,Z,Y-.18,Y+.18,.2,v)){
+      reach=max(.14,f-.095);break
+     }
+    }
+    arm=min(reach,arm>=1?1:arm+(1-arm)*(1-exp(-dt*8)))
+    eye.set(x+q*back*arm,y+.46+dy*arm,z+c*back*arm)
+    aim.set(x-q*1.25,y+.58+rise*1.16,z-c*1.25)
+   }
    else if(mode==='crane'){
     craneView(v,eye,aim)
     if(s.orbit){
@@ -300,7 +320,7 @@ export function graphics(canvas,buildings,biome="neon"){
      aim.set(x-dq*8,eye.y-(back+8)*Math.tan(angle),z-dc*8)
     }
    }
-   cam.userData.canopyFocus=null
+   cam.userData.canopyFocus=mode==='carpet'?aim:null
    if(s.tree){
     const a=s.tree.camera,k=mode==='animal'?1.3:1
     const distance=(s.tree.mode==='swing'?6.4:4.55)*(1+.27*portrait)*k
@@ -310,7 +330,7 @@ export function graphics(canvas,buildings,biome="neon"){
    }
    cam.position.copy(eye);cam.fov=(mode==='crane'?70:58)+fast*5+portrait*9
    cam.updateProjectionMatrix();cam.lookAt(aim)
-   cam.rotateZ(bank*.066);cam.updateMatrixWorld()
+   cam.rotateZ(mode==='carpet'?bank*(s.orbit?-1:1)*(still?.055:.30):bank*.066);cam.updateMatrixWorld()
    city(t,cam,yaw)
    if(under){
      if(!submerged){
@@ -321,8 +341,9 @@ export function graphics(canvas,buildings,biome="neon"){
      if(mode==='ride')rides(t,cam,s)
      marine(t,cam,s);zenji(t,cam,s)
    }else{
-     if(submerged){for(const [o,vis] of submerged)o.visible=vis;submerged=null;drone.group.visible=!helm&&!pad}
+     if(submerged){for(const [o,vis] of submerged)o.visible=vis;submerged=null;drone.group.visible=!helm&&!pad&&mode!=='carpet'}
      space.tick(t,cam,s);rides(t,cam,s);creations(t,cam,s)
+     skylands(t,cam,s);carpet(t,cam,s)
      ocean(t,cam,s);grass(t,cam,s);groves(t,cam);port(t,cam,s);carryTruck(s.cranes[1].ship,true);roads(t,cam,s);bridges(t,cam,s);trucks(t,cam,s);dock(t,cam,s)
      herds(t,cam,s);wings(t,cam,s);marine(t,cam,s);zenji(t,cam,s);orchard(t,cam,s)
      launch.tick(s,cam,dt);birds(t,cam,s)

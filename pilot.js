@@ -22,6 +22,7 @@ export function pilot(game, handler){
    let [x,y]=values
    if(!x&&!y){
      x=held('KeyD')-held('KeyA');y=held('KeyW')-held('KeyS')
+     if(game.s.mode==='carpet'){x+=held('ArrowRight')-held('ArrowLeft');y+=held('ArrowUp')-held('ArrowDown')}
      const norm=Math.max(1,Math.hypot(x,y));x/=norm;y/=norm
    }
    thumb.style.transform='translate('+x*80+'%,'+(-y*80)+'%)'
@@ -50,7 +51,7 @@ export function pilot(game, handler){
  ring.oncontextmenu=e=>e.preventDefault()
 
  function applyLook(){
-   look.x=drag?0:padLook[0]
+   look.x=drag?(drag.steer||0):padLook[0]
    look.y=drag?drag.lift:padLook[1]
  }
  function grab(e,owner){
@@ -81,7 +82,8 @@ export function pilot(game, handler){
    const x=Math.sign(dx)*Math.max(0,Math.abs(dx)-tx)
    // Turn by the distance dragged, independent of frame rate. Holding
    // a finger still, even at the screen edge, never keeps spinning.
-   if(x!==d.last){
+   if(game.s.mode==='carpet')d.steer=Math.max(-1,Math.min(1,x/(d.turnPixels*.58)))
+   else if(x!==d.last){
      game.pan((x-d.last)*Math.PI/(2*d.turnPixels))
      d.last=x
    }

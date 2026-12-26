@@ -1,3 +1,4 @@
+import {skyStart,coastStart,skyIslands} from './skylands.js'
 import {bridgeRoutes,bridgeStarts} from './bridges.js'
 import {ports,islands,region,edge,mainCoast,islandCoast,riverZ} from './geography.js'
 const {PI,cos,sin,hypot,max,min,round,abs}=Math, tau=2*PI
@@ -54,6 +55,10 @@ function cartography(){
  c.lineCap='round';c.strokeStyle='#bdeed3';c.lineWidth=1.72;c.stroke()
  c.strokeStyle='#128897';c.lineWidth=1;c.stroke()
  c.lineCap='round';c.lineJoin='round'
+ for(const b of skyIslands){
+  c.fillStyle=b.grounded?'#a7cf81':'#90ece0'
+  c.beginPath();c.ellipse(at(b.x),at(b.z),max(.35,b.rx*scale),max(.35,b.rz*scale),0,0,tau);c.fill()
+ }
  for(const r of bridgeRoutes){
   c.beginPath();c.moveTo(at(r.x(r.start)),at(r.z(r.start)))
   c.lineTo(at(r.x(r.end)),at(r.z(r.end)))
@@ -89,7 +94,7 @@ export function navigatorRadar(ctx,s){
 export function makeAtlas(game,close){
  const {s}=game,canvas=$('chart'),ctx=canvas.getContext('2d')
  let selected=ports[0],index=0,pointer=null
- const locations=ports.concat(bridgeStarts)
+ const locations=ports.concat(bridgeStarts,[skyStart,coastStart])
  const shortcuts=locations.map((p,i)=>{
   const el=document.createElement('button')
   el.innerHTML='<span>'+(p.icon||['🌴','🏙️','🗼','🏔️','🏜️','🌳','🌊'][i-6]||'📍')+'</span><span>'+p.name+'</span>'
@@ -136,7 +141,7 @@ export function makeAtlas(game,close){
  }
  canvas.onpointermove=point
  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{pointer=null}
- function travel(){if(bridgeStarts.includes(selected))game.driveBridge(selected);else game.jump(selected);close()}
+ function travel(){if(selected===skyStart||selected===coastStart)game.flyCarpet(selected===skyStart?'sky':'coast');else if(bridgeStarts.includes(selected))game.driveBridge(selected);else game.jump(selected);close()}
  function pin(){s.pin={...selected};close()}
  function clear(){s.pin=null;close()}
  $('goto').onclick=travel;$('plot').onclick=pin;$('clearPin').onclick=clear;$('closeAtlas').onclick=close

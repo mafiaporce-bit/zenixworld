@@ -399,7 +399,40 @@ export function makeZenji(scene,day,craft){
  const anchor=new T.Group(),frame=new T.Object3D()
  anchor.name='Rider socket';scene.add(anchor)
  let cycle=0,previous=0
+ // A seated rider balances against the bank and looks into the turn.
+ // With legs bent, each clog meets the rug just ahead of the hip.
+ function flySilk(t,s){
+  const pace=soft(s.speed/105),pitch=s.pitch||0,bank=s.bank||0
+  const wind=sin(t*4.25+.8),breath=sin(t*2.36)
+  if(anchor.parent!==scene)scene.add(anchor)
+  if(root.parent!==anchor)anchor.add(root)
+  anchor.position.set(s.x,s.y,s.z);anchor.rotation.set(pitch,s.yaw,bank,'YXZ')
+  root.position.set(0,0,.12);root.rotation.set(0,0,0);root.scale.setScalar(.0157)
+  shadow.visible=spray.visible=saddle.visible=life.visible=false
+  body.position.set(0,8.11+.15*wind,0)
+  const lean=-.082-.214*pace-.17*pitch+.016*breath
+  torso.rotation.set(lean,.08*sin(t*1.77)+bank*.24,.024*cos(2.36*t)-bank*.28)
+  torso.scale.y=1+.009*breath
+  const glance=s.orbit?-.395:.168*sin(.91*t)
+  head.rotation.set(-.87*lean-.32*pitch+.023*wind,.49*bank+glance,.026*sin(1.37*t)-.2*bank)
+  blink(t)
+  for(const {side,arm,elbow,hand,thigh,shin,ankle} of limbs){
+   const lift=soft((side*bank+.22)*1.61)
+   const up=side===1?.69+.19*sin(t*1.38):.078+.06*breath
+   const reach=soft(up+.26*pace+.64*lift)
+   arm.rotation.set(.115-.39*lean+.277*reach,.05*side,side*(.43+1.05*reach)+.036*wind)
+   elbow.rotation.set(.14+.23*reach,-side*.081,side*(-.095+.13*reach))
+   hand.rotation.set(.19+.098*breath,-side*.214,-side*(.128+.08*wind))
+   const hip=2.037+side*.053
+   const knee=Math.acos((body.position.y-7.15-26*cos(hip))/25)
+   thigh.rotation.set(hip,-side*.29,0,'YXZ')
+   shin.rotation.set(knee-hip,0,0)
+   ankle.rotation.set(-knee,side*.082,side*.013)
+  }
+  flex()
+ }
  function mount(t,s){
+  if(s.mode==='carpet')return flySilk(t,s)
   const v=s.vehicle,m=s.mode
   const helm=m==='boat',pilot=m==='drone'||helm,whale=m==='whale',surf=whale||m==='dolphin',fly=m==='eagle'||m==='dragon'
   let parent=scene,k=1,wide=0
@@ -571,7 +604,7 @@ export function makeZenji(scene,day,craft){
   }
  }
  return function pose(t,cam,s){
-  const riding=s.mode==='boat'&&!!s.vehicle?.helmSeat||['animal','drone','dragon','dolphin','eagle','whale'].includes(s.mode)
+  const riding=s.mode==='boat'&&!!s.vehicle?.helmSeat||['animal','drone','dragon','dolphin','eagle','whale','carpet'].includes(s.mode)
   root.visible=s.mode==='zenji'||riding
   const dt=min(.08,max(0,t-previous));previous=t
   if(!root.visible)return

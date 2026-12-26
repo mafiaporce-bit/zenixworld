@@ -24,6 +24,7 @@ function call(s){
  }else nextCall=now
 }
 function setMusic(value){music=value;if(ctx)setScore()}
+let breeze,flutter;
 let ctx,master,score,fx,motor,wind,air,whir,hum,blade,bladeRate,noise,surf,foam;
 let phase='menu',speed=0,boost=false,muted=false,musicBuffer,track;
 let nextEngine=0;
@@ -198,6 +199,9 @@ function configure(){
   const channel=noise.getChannelData(0);
   for(let i=0;i<channel.length;i++)channel[i]=Math.random()*2-1;
   motor=gain(master);
+  breeze=gain(master);
+  flutter=filter(breeze,'bandpass',665,.59);
+  noiseSource(flutter,true).start(0,.24);
   wind=gain(motor);
   air=filter(wind,'bandpass',470,.44);
   noiseSource(air,true).start(0,.46);
@@ -401,6 +405,9 @@ function update(nextPhase,velocity=0,accelerating=false,water=0,mode='drone',s){
   const v=flight?speed:0;
   const freight=mode==='boat'&&s?.vehicle?.kind===5
   const rpm=mode==='boat'?(freight?34+v*17:46+Math.sqrt(v)*56+thrust*11):(mode==='ride'?48:mode==='sub'?32:77)+v*38+thrust*14;
+  const glide=flight&&mode==='carpet'?Math.sqrt(v):0;
+  follow(breeze.gain,glide*(.088+.014*Math.sin(4.7*now)+.021*Math.abs(s?.bank||0)),.17);
+  follow(flutter.frequency,315+glide*576+104*Math.sin(now*1.8),.18);
   follow(motor.gain,flight?vehicle:0,flight?.15:.074);
   follow(hum.frequency,rpm,.135);
   follow(whir.frequency,2.083*rpm,.115);
