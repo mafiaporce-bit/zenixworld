@@ -315,7 +315,15 @@ export function graphics(canvas,buildings,biome="neon"){
       if(mode==='zenji'){
        const close=.5-.5*cos(a-(s.facing??yaw))
        back*=1-.435*close;raise*=1-.48*close;offset-=.37*close
-       if(s.players==='phoenix'&&!s.tree&&!s.swimming){back*=1-.09*close;raise-=.135;offset-=.102}
+       // Keep the follow view wide. Frame both explorers from head to
+       // shoes when they turn towards the camera, even on a tall phone.
+       if(!s.tree&&!s.swimming){
+        const little=s.players==='phoenix',focus=ease(close)
+        const fit=solo?(little?1.57:1.91):max(1.99,.91/aspect)
+        back+=(fit*(1-(solo?.115:.035)*portrait)-back)*focus
+        raise+=((little?.87:1.08)-clamp(s.look,-.54,.54)*.67-raise)*focus
+        offset+=((little?.49:.623)-offset)*focus
+       }
       }else if(s.orbit&&!mount&&!freighter){back*=.77;raise*=.79}
       if(mode==='zenji'&&s.swimming){raise=max(1.45,raise);offset=1.14}
      }

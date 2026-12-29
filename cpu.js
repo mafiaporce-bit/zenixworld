@@ -996,7 +996,7 @@ export function software(canvas,buildings,biome='neon') {
       poly('#5b6870',-2.09,-.39,-3.82,1.25,-2.13,1.22)
     }
   }
-  function clog(x,y,h,side,little=false){
+  function clog(x,y,h,side,little,face){
     const sole=little?'#1165dc':'#f4f4ee',rubber=little?'#233d60':'#1d3967'
     const strap=little?'#2072eb':'#395581',vent='#071b35'
     card(x,y,1,()=>{
@@ -1012,114 +1012,152 @@ export function software(canvas,buildings,biome='neon') {
         if(!little)card(6.9,-6.57,.85,()=>{c.rotate(.26);shoeCharm(h)})
       }else{
         c.rotate(.055)
-        rect(-5.31,-5,11.3,6,sole,2.7)
-        if(!little)rect(-5.15,-2.2,10.93,2.36,'#cd4150',1.2)
-        oval(.27,-4.5,5.65,4.2,rubber)
-        beam(-4.25,-5.6,-3.45,-8.1,strap,1.44)
-        beam(4.4,-5.6,3.52,-8.1,strap,1.44)
+        const rim=little?'#114ca8':'#152039'
+        rect(-6.07,-5.8,12.9,7.1,rim,2.8)
+        rect(-6.16,-6.11,13.1,6.51,sole,2.7)
+        if(!little)rect(-6.13,-2.2,13.04,1.63,'#c93b42',1.25)
+        if(!face){
+          contour(rubber,'M-6 -2 Q-6.4 -5 -5 -8 Q0 -5 5.7 -8 Q7 -5 6.7 -2 Q0 0 -6 -2')
+          contour(strap,'M-5 -9 Q0 -6.1 5.6 -9 Q7 -8 6 -6.7 Q0 -3.7 -5.5 -6.7 Q-6.5 -8 -5 -9')
+          return
+        }
+        contour(grad(-10,-1,'#182138','#32456b','#16243f'),'M-5.8 -2.1 Q-6.3 -6.3 -3.8 -9.06 Q0 -11 4.65 -8.9 Q6.92 -5.56 6.68 -2 Q0 .18 -5.8 -2.1')
+        contour(strap,'M-4.7 -6.37 Q-4.7 -11.4 0 -11.32 Q4.8 -11.32 5.28 -6.92 Q-.14 -10.6 -4.7 -6.37')
         for(let j=0;j<2;j++)for(let i=-1;i<=1;i++)
           oval(i*2.26+.3,-6+j*2.1,.69,.56,vent)
         if(!little)card(.34,-5.1,1,()=>shoeCharm(h))
       }
     })
   }
+  // The light renderer uses the same two silhouettes as the 3D avatars.
+  // Hair and garment outlines stay cached while the pose animates.
+  const outlines=new Map()
+  function contour(color,path){
+    if(!outlines.has(path))outlines.set(path,new Path2D(path))
+    c.fillStyle=color;c.fill(outlines.get(path))
+  }
+  function childLight(x,y,r,...stops){
+    const g=c.createRadialGradient(x,y,0,x,y,r)
+    stops.forEach((color,i)=>g.addColorStop(i/(stops.length-1),color))
+    return g
+  }
+  function haircut(face,little){
+    const dark=little?'#1d1315':'#131217'
+    const crown=childLight(little?6:-6,-11,15,little?'#684738':'#4b4443',little?'#372325':'#28232a',dark)
+    const fore=childLight(-2,-10,14,little?'#513831':'#3d3739',little?'#301e1c':'#211e24',dark)
+    const glint=little?'#ffd4a32e':'#fff4d520'
+    if(!face){
+      contour(crown,'M-10.9 1 Q-10 9 -5 10 L-5.4 9.2 Q0 12.1 5.5 9 L5.1 10 Q10.9 8 10.9 -.4 Q11 -12 0 -13 Q-12 -13 -10.9 1')
+      for(let j=-2;j<=2;j++){
+        const x=3.6*j
+        childShape('#00000029',x,-5,x-1.5,2,x-1.4,9-.64*j*j,x+1.4,5,x,-5)
+      }
+    }
+    if(little){
+      // Round crown and a broad fringe curling left from the side part.
+      contour(crown,'M-10.2 2 Q-13 -1 -11 -7 L-12 -5 Q-8 -15 3.9 -12.8 Q3.1 -14 1.8 -14.4 Q4.7 -14.2 5 -12.5 Q7.4 -13.5 9 -12.8 L6.3 -12.1 Q13 -9 11.3 -.6 L11.4 -3 Q10.5 -.4 9.5 2.3 Q9 -2.8 4.1 -6.8 Q-5 -4.2 -10.2 2')
+      if(!face)return
+      contour('#77392045','M-9 1 Q-6 -4 0 -2.7 L-.9 -1.9 Q3 -4 4 -6 Q6 -2 9.6 0 L7 -9 -6 -9Z')
+      contour(fore,'M4.9 -12.4 Q4 -6.4 0 -3.3 L1.1 -5.5 Q-1.6 -3.5 -4 -3.2 L-2.7 -4.5 Q-7 -3.8 -8.6 -1.6 Q-8.2 -10.8 4.9 -12.4')
+      contour('#1a11137a','M-10.8 -.9 Q-9.6 -10 -1.6 -12.1 Q-10.1 -7.5 -10.8 -.9 M-7.5 -2 Q-5.5 -8.1 2.8 -11.9 Q-4.7 -7.7 -7.5 -2 M6 -11.3 Q9.2 -8.4 9.2 -3.8 Q10 -9.1 6 -11.3')
+      contour(glint,'M-9.2 -6 Q-6.3 -11 .7 -12 Q-5 -10.2 -9.2 -6 M-3.9 -6.3 Q-1.3 -9.9 3.1 -10.6 Q.4 -9.4 -3.9 -6.3 M6 -11.7 Q11 -8.3 10.5 -4.5 Q9.5 -8.3 6 -11.7')
+    }else{
+      // Zenji's tousled crown has a short cowlick and pointed, layered bangs.
+      contour(crown,'M-9.8 1.8 Q-11.8 -2 -11 -6.1 L-11.9 -5.2 Q-10.5 -10.6 -6 -11.8 L-8.1 -12.1 Q-3.1 -15.1 2.8 -13.1 L1.3 -14.5 Q4 -14.1 5 -12.5 Q5.4 -14.2 7 -14.1 Q5.8 -13.6 5.8 -12.5 Q8.4 -13.3 9.5 -12.3 L7 -12.2 Q11.9 -9.7 11.5 -4.3 L12.3 -3.5 L10.9 -4 Q11.3 -1.5 9.7 2 Q9.2 -3.1 4 -6.6 Q-5 -4.4 -9.8 1.8')
+      if(!face)return
+      contour('#662e1e46','M-9 -.3 L-7 -7 L6 -8 L9 -.2 L6 -2.5 L4 -2.4 L3 -4.8 L-.6 -2.1 L-.3 -4.2 L-5.8 -1.4 L-5 -3.4Z')
+      contour(fore,'M4.8 -12.4 Q4 -7 -1 -3 L.15 -5.9 Q-2.4 -3.2 -5.6 -2.4 L-3.1 -5.9 Q-7.3 -3.6 -9.2 -.7 Q-9.6 -7 -3 -10 Q-1.7 -12.1 4.8 -12.4')
+      contour(crown,'M4 -12 Q2.9 -7 4.5 -3.7 L5.3 -6.7 Q7.2 -3.3 8.1 -3 L7.8 -5.1 Q8.6 -3.8 9.7 -2.2 Q8.7 -10.8 4 -12')
+      contour('#100e16b3','M-6 -3 Q-3.4 -8 3 -11 Q-1.8 -8 -6 -3 M-1.4 -3.1 Q2 -8 3.1 -10 Q2 -5.7 -1.4 -3.1 M-10 -2 Q-10.5 -8 -4.2 -10.2 Q-8.6 -7.6 -10 -2 M6 -11.6 Q7 -6.3 9.3 -4.5 Q8 -7.3 6 -11.6')
+      contour(glint,'M-9 -7 Q-6 -13 -.4 -12.6 Q-5 -11.4 -9 -7 M-7.2 -5.2 Q-4.9 -9.7 1 -10.9 Q-3.7 -8.6 -7.2 -5.2 M5.2 -11.5 Q6 -9 7 -8 Q5.7 -8.7 5.2 -11.5')
+    }
+  }
   function childHead(face,little=false){
-    const shade=grad(-102,-92,'#975239','#e8a278')
+    const shade=grad(-99,-91,'#823f29','#bd704c','#eda679')
     childShape(shade,-4,-101,-3.4,-94,-6,-93,0,-89,6,-93,3.4,-94,4,-101)
     const laugh=little&&!still?(.5+.5*sin(t*12.66))*(.55+.45*cos(t*2.27)):0
-    card(0,little?-110-laugh*1.36:-109,little?1.13:1,()=>{
-      if(little)c.scale(1.08,1)
+    card(0,little?-109-laugh*1.17:-108.2,little?1.38:1.085,()=>{
+      if(little)c.scale(1.06,1)
       c.rotate(little?.045*sin(t*2.04+.55):.022*sin(t*1.61))
-      const hair=grad(-14.8,2,'#2c2930','#16151b','#100f15')
-      const skin=grad(-9,13,'#cb825c','#efb88f','#eeb68e','#d88e6b')
       for(const h of [-1,1]){
-        oval(h*9.85,2.04,1.96,2.96,'#dd976e')
-        oval(h*10.5,2,.86,1.52,'#b56b51')
+        oval(h*9.92,2.34,1.99,3.05,grad(-1,5,'#ffbd8f','#cd6e4b','#eda06f'))
+        oval(h*10.28,2,1.01,1.94,'#ac5135')
       }
-      if(little)childShape(skin,0,-11,-10.45,-11,-10.16,.04,-10.63,10.95,0,11.74,10.76,10.89,10.16,.04,10.45,-11,0,-11)
-      else childShape(skin,0,-12,-10,-12,-10,0,-9.8,5.8,-6.6,8.85,-3.35,12.06,0,12.25,3.35,12.06,6.6,8.85,9.8,5.8,10,0,10,-12,0,-12)
+      const skin=childLight(-2,2,11,'#ffd1a3',little?'#edaa80':'#f2b68b',little?'#cb724e':'#cf7951')
+      if(little)contour(skin,'M0 -11 Q-10.45 -11 -10.16 .04 Q-10.63 10.95 0 11.74 Q10.76 10.89 10.16 .04 Q10.45 -11 0 -11')
+      else contour(skin,'M0 -12 Q-10 -12 -10 0 Q-9.8 5.8 -7.1 8.58 Q-3.6 12 0 12 Q3.6 12 7.1 8.58 Q9.8 5.8 10 0 Q10 -12 0 -12')
       if(face){
-        const blink=little?(t+.68)%3.82>3.71||laugh>.86:t%4.1>3.98
+        const blink=!still&&(little?(t+.68)%3.82>3.71||laugh>.86:t%4.1>3.98)
         for(const h of [-1,1]){
           c.save();c.scale(h,1)
-          oval(5.5,5.1,2.9,1.65,'#dc6b5d30')
-          childShape('#37231e',1.88,-1.42,3.58,-3.84,7.16,-1.56,4.02,-2.47,2.02,-.86)
-          if(!blink){
-            childShape('#fff2e5',1.92,1.95,3.69,-.64,6.49,1.47,4.42,3.44,1.92,1.95)
-            oval(4.12,1.57,little?1.59:1.31,little?1.34:1.12,'#271c1d')
-            oval(4.13,1.47,.83,.89,'#171119')
-            oval(4.14-.43*h,1.19,.36,.3,'#fff9f0')
+          oval(5.55,4.74,3.8,2.42,childLight(5.58,4.87,3.6,'#ed715287','#e76b4600'))
+          childShape('#4a271e',1.85,-1.37,3.31,-3.45,7.32,-1.32,4.34,-2.55,1.92,-.78)
+          c.translate(4.03,1.46)
+          if(little)c.scale(1.06,1.11)
+          if(blink)contour('#411e1a','M-2.5 .55 Q0 -1.5 2.67 .38 Q0 -.45 -2.5 .55')
+          else{
+            contour('#ffeedf','M-2.4 .48 Q-.35 -3.2 2.61 .43 Q.65 1.95 -2.4 .48')
+            oval(-.2,-.03,1.27,1.31,grad(-1.14,1.28,'#170f11','#52281c'))
+            oval(-.25,-.19,.88,.96,'#191013')
+            oval(-.15-.47*h,-.57,.33,.31,'#fffdfa')
+            contour('#3d1f1b','M-2.61 .57 Q-.6 -3.52 2.99 .4 L2.44 .54 Q.04 -2.48 -2.61 .57')
           }
-          const y=blink?2.12:1.84
-          childShape('#24191b',1.73,y,3.56,blink?1.25:-1.25,6.91,1.49,6.65,1.7,6.36,1.81,4.04,blink?1.9:.17,1.73,y)
-          oval(.91,5.12,.42,.2,'#ab5c49')
           c.restore()
         }
-        oval(0,4.51,.94,.47,'#ffcfab')
-        if(little){
-          childShape('#6b2929',-4.04,6.02,0,6.94,4.04,6.02,.16,12.66+2.1*laugh,-4.04,6.02)
-          childShape('#ffffee',-3.18,6.33,0,6.98,3.18,6.33,.1,8.68,-3.18,6.33)
-          oval(.07,8.71+laugh*.86,1.58,.48,'#f49384')
-        }else{
-          childShape('#b45d4e',-3.88,6.8,-.4,6.28,3.9,6.79,.55,12,-3.88,6.8)
-          childShape('#692928',-3.67,6.92,-.1,6.67,3.74,6.88,.42,10.83,-3.67,6.92)
-          childShape('#fff1db',-3,6.98,0,6.85,3.08,6.97,1.27,8.47,-1.7,7.7)
-          oval(.22,8.47,1.03,.28,'#de826f')
-        }
+        oval(0,4.59,1.58,.71,'#aa563d6e')
+        oval(0,4.15,1.2,.63,'#f7b689')
+        oval(-.32,3.97,.66,.23,'#ffdab1')
+        for(const h of [-1,1])oval(h*1.18,4.66,.36,.19,'#924634')
+        const y=little?6.16:6.8
+        c.save();c.translate(0,y);c.scale(1,little?1.38+.32*laugh:.9)
+        contour('#b4503c','M-4.2 -.26 Q-1.1 -.42 0 -.22 Q1 -.42 4.2 -.26 Q.4 5.69 -4.2 -.26')
+        contour('#481819','M-3.96 -.21 Q0 .17 3.96 -.21 Q.33 4.67 -3.96 -.21')
+        contour('#fff4df','M-3.13 -.13 Q.1 .14 3.15 -.13 Q.34 1.51 -3.13 -.13')
+        contour('#e87868','M-1.86 1.52 Q-.24 .94 1.79 1.59 Q.25 2.87 -1.86 1.52')
+        c.restore()
       }
-      if(little){
-        // Rounded bowl cut with a soft fringe and a glint along the crown.
-        childShape(hair,-10.4,1.82,-14.96,-10.32,-6.28,-13.65,0,-16.48,6.42,-13.78,14.96,-10.48,10.47,1.76,9.9,-4.03,0,-4.32,-9.97,-4.41,-10.4,1.82)
-        if(!face)oval(0,-1.3,10.64,11.45,hair)
-        for(let i=-5;i<=5;i++){
-          const a=i*1.81,d=i*i*.044,fringe=face?-2.74+d+.57*sin(2.62*i):10.2-d*3+.33*cos(i)
-          childShape(i%3?'#19181c':'#211e21',a-1.64,-8+d,a-2.45,fringe-1.74,a-.81,fringe,a+1.51,fringe+.2,a+1.54,-8+d)
-          childShape('#fff0db12',a-.88,-12.2+d*2,a-1.65,-10+d*2,a-1.07,-7.52+d*2,a-1.09,-10.8+d*2,a+.54,-12.1+d*2)
-        }
-        return
-      }
-      childShape(hair,-9.73,1.85,-12.6,-6.5,-7.2,-11.2,-3.19,-14.59,1.7,-13.7,12.12,-12.49,9.85,1.8,8,-5.65,4,-6.3,-5.1,-8.9,-9.73,1.85)
-      if(!face)childShape(hair,-10.28,-2.1,-10.61,4.5,-7,7.43,0,14.11,6.99,7.43,10.68,4.47,10.17,-2.1,0,-15,-10.28,-2.1)
-      for(let i=-6;i<=6;i++){
-        const a=i*1.34,b=abs(i),y=face?-4.17+.065*i*i+sin(i*2.4)*.89:8.8-.069*i*i+.66*sin(i)
-        const root=-10.88+.099*i*i
-        childShape(i%3?'#17161c':'#211e24',a-1.23,root,a+1,y-3,a-1.57+.24*sin(i),y,a+1.14,y-2,a+1.26,root)
-        if(b<5){
-          const tip=-14.88+.13*i*i+.74*cos(i*2.61)
-          childShape('#231f26',a-2,root,a,tip+1,a-.33,tip,a+.6,tip+.3,a+1.24,root)
-        }
-      }
+      haircut(face,little)
     })
   }
-  function childTee(face,little=false){
-    const cloth=little?grad(-92,-55,'#edf3ff','#fdfdfd','#f1f4fb','#c7d2de'):grad(-92,-55,'#fff8e7','#fffbed','#f5ebd6','#e2d2b6')
+  function childTop(face,little,hand=face?1:-1,level=0){
+    if(little&&!face)hippoHug(hand,level,true)
+    const cloth=little?childLight(5,-80,22,'#ffffff','#f6f5fc','#c9cede'):childLight(5,-80,22,'#fffaf1','#f9f1e7','#ded0be')
     childShape(cloth,-5.5,-93,-12.4,-92,-15.06,-88.66,-11.16,-77,-14.56,-56.23,-2,-53.37,14.69,-56.46,11.4,-76,15.31,-88.7,13,-92,5.48,-93,0,-88,-5.5,-93)
     childShape(little?'#8798ae52':'#d2b99758',-13,-79,-11,-70,-12,-58,-10.6,-69,-13,-79)
     childShape(little?'#8597a547':'#c4a8874d',13,-73,11.3,-60,2,-57,11.73,-59.1,13,-73)
-    childShape(little?'#cdd8e5':'#dfcfb6',-6.7,-92.65,0,-85.7,6.8,-92.65,0,-88.2,-6.7,-92.65)
+    childShape(little?'#ccd1de':'#deceba',-6.7,-92.65,0,-85.7,6.8,-92.65,0,-88.2,-6.7,-92.65)
+    contour('#7160541f','M-14.1 -58 Q0 -56.1 14.1 -58 Q0 -55 -14.1 -58 M-12 -85 Q-10 -74 -11 -70 Q-11.1 -77 -12 -85')
     if(little&&face){
       c.save()
-      c.fillStyle='#182844';c.textAlign='center';c.textBaseline='alphabetic'
-      c.font='900 9.5px sans-serif';c.fillText('BEST',-.95,-76,18.46)
-      c.font='900 10.6px sans-serif';c.fillText('BRO',-.95,-66.69,18.46)
-      c.restore()
-    }else if(face){
-      beam(6.38,-76,6.11,-82,'#db674c',1.33)
-      for(let i=0;i<5;i++){
-        const a=i*.92-.28
-        beam(6.11,-82,6.11+cos(a)*2.51,-82-sin(a)*2.6,i===1?'#de6b51':'#273c5b',1.16)
+      c.fillStyle=c.strokeStyle='#21314e';c.textAlign='center';c.textBaseline='alphabetic'
+      c.lineJoin='round';c.lineWidth=.87;c.font='900 9px sans-serif'
+      for(const [word,y] of [['BEST',-78],['BRO',-70]]){
+        c.strokeText(word,-1.26,y,18.2);c.fillText(word,-1.26,y,18.2)
       }
-      beam(4.6,-74.43,7.72,-74.82,'#273c5b',.88)
+      c.restore()
+      hippoHug(hand,level)
+    }else if(face){
+      const leaf='#38445a',stem='#bb6048'
+      childShape(stem,5.16,-76,5.58,-80,6.84,-81.4,6.38,-79,6.52,-76.1)
+      oval(8.6,-82.6,.73,.73,stem)
+      for(let i=0;i<6;i++){
+        const a=i*.78-.85
+        childShape(leaf,6.6,-81.54,6.4+cos(a+.66)*2,-81.5-sin(a+.66)*2,6.6+cos(a)*2.73,-81.5-sin(a)*2.7,6.6+cos(a)*1.51,-81.5-sin(a)*1.4,6.6,-81.54)
+      }
+      for(const y of [-75.4,-74.53]){
+        childShape(leaf,4.88,y,5.61,y+.4,6.48,y,7.5,y-.4,8.24,y+.25,7.36,y-.04,6.4,y+.53,5.72,y+.91,4.88,y)
+      }
     }
   }
   function childArm(h,x,y,handX,handY,riding,little=false){
-    const skin=grad(-87,-49,'#b86d46','#e9ad81','#e7a77b')
+    const skin=grad(-83,-50,'#aa5d3d','#d68b60','#edaa7b','#de9569')
     const sx=h*12,sy=-86,dx=x-sx,dy=y-sy
     beam(sx,sy,x,y,skin,7.34)
     beam(x,y,handX,handY,skin,5.74)
     oval(x,y,3.46,3.51,skin)
-    oval(handX,handY,2.88,riding?3.32:4.43,'#e6a37a')
-    oval(handX-1.95*h,handY-.34,1.53,2.44,'#dc976e')
+    oval(handX,handY,2.88,riding?3.32:4.43,childLight(handX+h,handY,4.7,'#f4b786','#db8b61'))
+    oval(handX-1.95*h,handY-.34,1.27,2.13,'#e9a172')
+    if(!riding)for(let i=-1;i<2;i++)beam(handX+h*i*.96,handY+2,handX+h*i*.74,handY+3.41,'#aa5b3c62',.26)
     card(sx,sy,1,()=>{
       c.rotate(-Math.atan2(dx,dy))
       childShape(little?grad(-6,13,'#f6faff','#f3f6fa','#cdd8e7'):grad(-6,13,'#fff6e4','#f7eed8','#e9dbc2'),-5.6,11,-7,-5,0,-5.07,6,-5,6.42,11.83,-.2,13.58,-5.6,11)
@@ -1128,37 +1166,42 @@ export function software(canvas,buildings,biome='neon') {
   }
   // Phoenix cradles the plush against his outside shoulder. The arm, toy
   // and hand use one pivot, including when the player jumps or swims.
-  function hippoHug(side,water=0){
+  function hippoHug(side,water,back=false){
     card(0,0,1,()=>{
       c.scale(side,1)
       const lift=min(22,max(0,water-63))
       const y=-78-lift+(still?0:sin(4*t)*.76)
-      childArm(1,22,y+14,15.1,y+15,true,true)
-      card(21,y,.97,()=>{
+      if(!back)childArm(1,22,y+14,15.1,y+15,true,true)
+      card(back?22:18.5,y+1.25,.89,()=>{
         c.rotate(.091+(still?0:.037*sin(t*3.67)))
-        const edge='#575675',plush=grad(-10,17,'#b9b6d9','#9693ba','#6b6c97')
+        const edge='#70567d',plush=childLight(2,-4,19,'#dbbce5','#ac87bf','#6a4e81')
         oval(0,11.1,8.6,9.68,plush,edge,.84)
-        oval(0,10.5,5.07,6.91,'#ddd7eb')
+        oval(0,10.5,5.07,6.91,'#bba0d1')
         for(const h of [-1,1]){
-          oval(h*6.24,17.7,3.95,4.15,'#9695b3',edge,.82)
+          oval(h*6.24,17.7,3.95,4.15,'#ae8ec2',edge,.65)
           oval(h*6.24,18.4,2.44,2.28,'#e0b7c7')
-          oval(h*8.4,10.7,3.43,4.96,'#9491b6',edge,.8)
-          oval(h*7.18,-7.78,3.68,3.83,'#9a99bb',edge,.93)
+          oval(h*8.4,10.7,3.43,4.96,'#ab88bd',edge,.69)
+          oval(h*7.18,-7.78,3.68,3.83,'#be99ce',edge,.62)
           oval(h*7.18,-7.78,2.08,2.28,'#edb7c6')
         }
         oval(0,-1.14,10.06,8.87,plush,edge,.91)
+        if(back){
+          oval(1,14.1,2.3,2.14,'#d1abdb',edge,.52)
+          return
+        }
         for(const h of [-1,1]){
           oval(h*4.31,-3.35,1.69,1.87,'#1c1d32')
           oval(h*4.31-.5,-3.9,.67,.69,white)
           rect(h*4.33-1.24,6.2,2.5,3.61,'#fff8ef',.74)
         }
-        oval(0,3.87,11.66,5.71,grad(-2,10,'#dfcbe0','#bdabc7'),edge,.88)
+        oval(0,3.87,11.66,5.71,grad(-2,10,'#dab6de','#ae8ebc'),edge,.88)
         for(const h of [-1,1])oval(h*5.26,2.64,1.56,1.32,'#584b69')
         childShape('#5d4f73',-2.5,5.23,-.14,8.77,2.67,5.23,-.12,7.22,-2.5,5.23)
       })
-      beam(23.48,y+15.4,13.11,y+14.41,'#e9a579',5.64)
-      oval(13.25,y+14.71,3.91,3.21,'#f2b287')
-      oval(14.76,y+12.66,1.95,1.54,'#ffbc96')
+      if(back)return childArm(1,20,y+14,28,y+10,true,true)
+      beam(26.13,y+13.2,22.86,y+15.3,'#cf835d',5.03)
+      oval(22.45,y+14.86,3.8,3.1,childLight(22.19,y+14,4.5,'#fdb78c','#c87852'))
+      oval(22.9,y+12.77,2.06,1.51,'#f8b78e')
     })
   }
   function walkers(s){
@@ -1201,13 +1244,17 @@ export function software(canvas,buildings,biome='neon') {
       for(const h of [-1,1]){
         const lift=-max(0,h*cos(phase))*8*moving-air*(h===1?1.18:.44)
         const x=8.63*h+u
-        beam(6.83*h,-38,x,-7+lift,'#e7a475',6.62)
-        oval(7.72*h,-29.7+lift,4.05,7.33,'#e7a475')
+        const calf=grad(-34+lift,-5+lift,'#a65c3f','#eda779','#eeac7d','#d18359')
+        beam(6.83*h,-38,x,-7+lift,calf,6.62)
+        oval(7.72*h,-29.7+lift,4.05,7.33,calf)
         card(6.73*h,-58,1,()=>{
           c.rotate(-h*.057+u*.038)
-          childShape(little?grad(0,25,'#11131d','#282933','#161823'):grad(0,25,'#152334','#284264','#203655'),-6.9,0,-7.72,17,-7.37,24+h*u*3,0,26+h*u*3,7.77,24+h*u*3,7.91,13,6.8,0)
+          const hem=24+h*u*3
+          const shorts=childLight(h*4,14,13,...(little?['#343037','#242129','#15141a']:['#3b4057','#272d43','#161927']))
+          childShape(shorts,-6.9,0,-7.72,17,-7.37,hem,0,hem+2,7.77,hem,7.91,13,6.8,0)
+          childShape('#a6a8cf36',-7.25,hem-1.2,0,hem+.61,7.58,hem-1.25,0,hem+1.33,-7.25,hem-1.2)
         })
-        clog(x,lift,h,false,little)
+        clog(x,lift,h,false,little,face)
       }
     }
     c.save();c.translate(u*1.21,s.swimming?sin(t*3)*1.7:-u*u*1.86+.31*sin(t*2.17))
@@ -1221,8 +1268,7 @@ export function software(canvas,buildings,biome='neon') {
       const wave=s.swimming?30+11*sin(t*3+h):min(15,air*2.28)
       childArm(h,h*(17+.28*wave),-69+u*h*3-wave*.49,h*(17.96+.63*wave),-52.83+u*h*7.34-wave,false,little)
     }
-    childTee(face,little)
-    if(little)hippoHug(hand,level)
+    childTop(face,little,hand,level)
     childHead(face,little);c.restore()
     if(level>1&&!s.swimming&&!belowSurface){
       c.restore()
@@ -1256,7 +1302,7 @@ export function software(canvas,buildings,biome='neon') {
         const knee=side?16:h*12,shoe=side?11:h*13
         beam(knee,10,shoe,22,'#e6a677',7.88)
         beam(2*h,-1,knee,8,little?'#272630':'#203755',13.5)
-        clog(shoe,28,h,side,little)
+        clog(shoe,28,h,side,little,face)
       }
       oval(0,-1,13,6.92,little?'#1f2029':'#203755')
       c.rotate(side?.132:.021*sin(t*1.91))
@@ -1266,9 +1312,8 @@ export function software(canvas,buildings,biome='neon') {
         if(little&&h===hand)continue
         childArm(h,h*15.9,-69,h*16.93,-61+h*.89,true,little)
       }
-      childTee(face,little)
+      childTop(face,little,hand)
       if(side)childArm(-1,little?-17.8:-14.78,-64,little?3.6:9.3,-55.6,true,little)
-      if(little)hippoHug(hand)
       childHead(face,little)
       if(!side)for(const h of [-1,1]){
         if(little&&h===hand)continue
@@ -1286,11 +1331,11 @@ export function software(canvas,buildings,biome='neon') {
       rect(-w/2,-h/2,w,h,grad(-h/2,h/2,'#1d4256','#0b1b32'))
       const top=-h*.47
       if(together){
-        passenger(face,-side*18*k,top+68*k,k,false,false)
-        passenger(face,side*11*k,top+63.5*k,k*phoenixScale,false,true)
+        passenger(face,-side*18*k,top+71*k,k,false,false)
+        passenger(face,side*11*k,top+65.6*k,k*phoenixScale,false,true)
       }else{
         const size=min(w/68,h/53)
-        passenger(face,0,top+(phoenixOnly?63.5:68)*size,size*(phoenixOnly?phoenixScale:1),false,phoenixOnly)
+        passenger(face,0,top+(phoenixOnly?65.6:71)*size,size*(phoenixOnly?phoenixScale:1),false,phoenixOnly)
       }
       rect(-w/2,-h/2,w,h,grad(-h/2,h/2,'#9fe8ff39','#52def605','#13283932'))
       beam(-w*.45,-h*.36,-w*.17,-h*.36,'#b2efff7b',h*.04)
@@ -1320,7 +1365,7 @@ export function software(canvas,buildings,biome='neon') {
       beam(5*h,-2,k,face?6:-6,little?'#161823':'#233c6e',12.8)
       oval(k,face?6:-6,5.3,4.2,'#df9767')
       beam(k,face?6:-6,6*h,face?12:7,'#edb183',6.3)
-      clog(6*h,face?15:10,h,false,little)
+      clog(6*h,face?15:10,h,false,little,face)
     }
     oval(0,-.5,15,8,little?'#161827':'#223b65')
     c.rotate(bank*.35+.025*sin(2*t));c.scale(1,1-.1*pace)
@@ -1334,8 +1379,7 @@ export function software(canvas,buildings,biome='neon') {
       childArm(h,h*(21+7*reach),-70+lift*.53,
         h*(outer?24+16*reach:21)+wave*3*sin(t*9),-52+lift+sin(t*3+h),true,little)
     }
-    childTee(face,little)
-    if(little)hippoHug(face?1:-1)
+    childTop(face,little)
     childHead(face,little);c.restore()
   }
   function wildlife(v,rider=null){

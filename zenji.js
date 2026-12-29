@@ -1,3 +1,5 @@
+import {explorerFace} from './explorerFace.js'
+import {explorerHair} from './explorerHair.js'
 import {makeCompanion} from './companion.js'
 import {dressClog} from './clogs.js'
 import {skeleton,surfaces} from './zenjiArt.js'
@@ -59,6 +61,10 @@ export function makeZenji(scene,day,craft,cabin){
    bones.push(b);joints[name]=b
  }
  const {Hips:body,Spine:torso,Head:head}=joints
+ head.position.y+=1.04
+ head.scale.setScalar(1.19)
+ const face=explorerFace(false)
+ head.add(face)
  const eyes=[joints['Eye.R'],joints['Eye.L']]
  const limbs=['R','L'].map((s,i)=>({
    side:i?1:-1,arm:joints['Shoulder.'+s],elbow:joints['Elbow.'+s],hand:joints['Hand.'+s],
@@ -66,7 +72,7 @@ export function makeZenji(scene,day,craft,cabin){
  }))
  group(limbs[1].hand,-1.56,-5.46,-.4).name='Zenji hand'
  // Keep one draw per parent and use a per-point material mask for skin,
- // cotton, hair, eyes, moulded soles and linen.
+ // cotton, hair, moulded soles and linen.
  material.onBeforeCompile=shader=>{
   shader.vertexShader='attribute float finish;varying float vFinish;varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>', `
    #include <begin_vertex>
@@ -109,25 +115,45 @@ export function makeZenji(scene,day,craft,cabin){
    if(!catalog.has(bone))catalog.set(bone,{p:[],c:[],i:[],f:[],flex:[]})
    const {p,c,i,f,flex}=catalog.get(bone)
    let nvert=0
+   // Keep the ear patches. The new head has its own skin and expressions.
+   const skip=bone===head&&(child||count!==5||finish===.49)||eyes.includes(bone)
    for(let q=0;q<count;q++){
     const n=read(),m=read(),flags=read(),w=n+1-(flags&1),base=p.length/3+nvert
-    for(let row=0;row<m;row++)for(let a=0;a<n;a++){
+    if(!skip)for(let row=0;row<m;row++)for(let a=0;a<n;a++){
      const left=base+row*w+a,right=base+row*w+(a+1)%w
      if(flags&2)i.push(left,right,left+w,right,right+w,left+w)
      else i.push(left,left+w,right,right,left+w,right+w)
     }
     nvert+=w*(m+1)
    }
+   if(skip){j+=nvert*(child?10:9);continue}
    const start=p.length/3,weights=[]
+   const shirt=bone===torso&&finish===.88&&count===1&&nvert>100
+   const shorts=bone===body&&finish===.84
+   const arm=bone===limbs[0].arm||bone===limbs[1].arm
    for(let i=0;i<nvert;i++){
-    p.push(coord(),coord(),coord())
-    c.push(toLinear[read()],toLinear[read()],toLinear[read()])
+    let x=coord(),y=coord(),z=coord()
+    if(bone===head){
+     x+=(x-Math.sign(x)*7.24)*.43
+     y+=(y+2.6)*.26
+    }
+    // Taper the hidden upper arm so the skin stays inside a lifted sleeve.
+    if(arm){
+     const bulk=1-.69*soft((y+14.5)/9.5)
+     x*=bulk;z*=bulk
+    }
+    // Lengthen the cuffs while leaving the seat and waistband in place.
+    if(shorts)y-=1.6*soft((-y-9)/7)
+    p.push(x,y,z)
+    const r=toLinear[read()],g=toLinear[read()],b=toLinear[read()]
+    if(shirt)c.push(r*1.14,r*1.058,r*.954)
+    else if(shorts)c.push(r*1.61,g*.89,b*.79)
+    else c.push(r,g,b)
     f.push(finish)
     if(child)weights.push(read()/255)
    }
    if(child){
-     // Skip rigid vertices outside the influence range. The jaw only
-     // needs the lower third of the face, even during a broad smile.
+     // Skip rigid vertices outside the influence range.
      const left=weights.findIndex(w=>w>0)
      if(left>=0){
       let right=weights.length
@@ -137,6 +163,23 @@ export function makeZenji(scene,day,craft,cabin){
     }
   }
   for(const [part,{p,c,i,f,flex}] of catalog){
+   if(part===torso){
+    // A seven-petal flower between the palm tree and the waves.
+    parts.set(part,{p,c,i})
+    grid(part,42,2,true,(u,v)=>{
+     const a=u*tau,r=v*(.63+.35*cos(7*a)),x=r*sin(a),y=r*cos(a)
+     return [-6.68+x,21.44+y,-8.04-.57*x+.07*y+.081*v,0x343951]
+    })
+    parts.delete(part)
+    while(f.length<p.length/3)f.push(.88)
+   }
+   if(!p.length&&part!==head)continue
+   if(part===head){
+    const locks=explorerHair(false),base=p.length/3
+    p.push(...locks.p);c.push(...locks.c)
+    for(const index of locks.i)i.push(index+base)
+    while(f.length<p.length/3)f.push(.49)
+   }
    // Faces −Z. From the front, the loader is on screen left (+X).
    if(part.name.startsWith('Ankle.'))dressClog({p,c,i,f},part===limbs[1].ankle)
    const geo=new T.BufferGeometry()
@@ -447,13 +490,12 @@ export function makeZenji(scene,day,craft,cabin){
  }
  function blink(t,smile=0){
   const breath=.45+.31*sin(t*2.36+.2)+.12*sin(t*1.71-1.2)+.08*cos(t*4.86)
-  // A tiny shift between a relaxed mouth and a delighted smile.
-  joints.Smile.rotation.x=.028-.033*breath-.019*smile
   const u=(t+1.85)%8.3
   // The eyelids close for a short blink, with a slightly slower reopening.
   const close=(d,width)=>1-abs(d)/(width*(d<0?.79:1.21))
   const amount=max(0,close(u-1,.105),close(u-5.44,.091))
-  for(const eye of eyes)eye.scale.y=(1-.943*soft(amount))*(1-.046*smile+.021*sin(.9*t))
+  face.morphTargetInfluences[0]=soft(amount)
+  face.morphTargetInfluences[1]=breath*.36+.54*smile
  }
  // Blend each action from the current walk cycle. The shoulders, elbows,
  // knees and ankles retain the rig's existing soft joint deformation.

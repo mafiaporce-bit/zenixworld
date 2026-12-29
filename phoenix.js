@@ -1,3 +1,5 @@
+import {explorerFace} from './explorerFace.js'
+import {explorerHair} from './explorerHair.js'
 import * as T from './three.js'
 import {skeleton,surfaces} from './zenjiArt.js'
 
@@ -10,18 +12,31 @@ const linear=Array.from({length:256},(_,v)=>pow(v/255,2.2))
 const ink=new T.Color()
 function shirtPrint(){
  const paper=document.createElement('canvas')
- paper.width=paper.height=256
+ paper.width=paper.height=512
  const c=paper.getContext('2d')
+ c.scale(2,2)
  c.fillStyle='white';c.fillRect(0,0,256,256)
- c.fillStyle=c.strokeStyle='#162640'
- c.textAlign='center';c.textBaseline='middle'
- c.font='900 96px sans-serif';c.lineJoin='round';c.lineWidth=6
- for(const [word,y] of [['BEST',83],['BRO',168]]){
-  c.save()
-  c.translate(128,y)
-  c.scale(189/c.measureText(word).width,1)
-  c.strokeText(word,0,0);c.fillText(word,0,0)
-  c.restore()
+ // Rounded hand lettering keeps the small print consistent on all devices.
+ const letters={
+  B:'M0 0H23Q48 0 48 17Q48 29 38 33Q50 36 50 50Q50 70 25 70H0Z M17 14V27H23Q30 27 30 20Q30 14 23 14Z M17 41V56H24Q32 56 32 48Q32 41 24 41Z',
+  E:'M0 0H45V15H18V27H40V42H18V55H45V70H0Z',
+  S:'M45 6L39 20Q28 11 20 16Q13 22 30 28Q48 34 48 49Q47 71 22 71Q8 71 0 64L7 49Q15 58 25 55Q37 49 16 42Q0 35 1 21Q2 0 23 0Q36 -1 45 6Z',
+  T:'M0 0H50V16H34V70H16V16H0Z',
+  R:'M0 0H24Q48 0 48 22Q48 37 37 42L51 70H31L20 46H17V70H0Z M17 15V31H22Q30 31 30 23Q30 15 22 15Z',
+  O:'M25 -1Q51 -1 51 35Q51 71 25 71Q-1 71 -1 35Q-1 -1 25 -1Z M25 15Q17 15 17 35Q17 55 25 55Q33 55 33 35Q33 15 25 15Z'
+ }
+ c.fillStyle=c.strokeStyle='#26345d'
+ c.lineJoin='round';c.lineWidth=1.8
+ for(const [word,y,h] of [['BEST',43,1.05],['BRO',129,1.18]]){
+  const pitch=211/word.length
+  for(let i=0;i<word.length;i++){
+   const d=i-(word.length-1)/2,path=new Path2D(letters[word[i]])
+   c.save()
+   c.translate(128+pitch*d,y+1.8*d*d)
+   c.rotate(.047*d);c.transform((pitch-5)/50,0,-.044,h,-pitch*.41,0)
+   c.fill(path,'evenodd');c.stroke(path)
+   c.restore()
+  }
  }
  const map=new T.CanvasTexture(paper)
  map.colorSpace=T.SRGBColorSpace
@@ -33,7 +48,7 @@ function makeRig(){
  for(const [name,parent,x,y,z] of skeleton){
   const bone=new T.Bone()
   const region=name.split('.')[0]
-  if(region==='Head')bone.position.set(0,41.1,-1.48)
+  if(region==='Head')bone.position.set(0,42.56,-1.48)
   else if(region==='Eye'||region==='Smile')bone.position.set(x,y*.91,z)
   else if(region==='Shoulder')bone.position.set(.78*x,.8*y,.81*z)
   else if(region==='Elbow'||region==='Hand')bone.position.set(0,y*.755,0)
@@ -86,8 +101,8 @@ function phoenixMesh(){
   const next=byte(),flex=!!skeleton[next],j=flex?next:k
   const finish=byte(),count=short()
   const part=skeleton[k][0].split('.')[0]
-  // Replace the original hair and palm-tree print.
-  const skip=finish===2||part==='Spine'&&finish===4&&count>1
+  // Keep the ears, replace the original face, hair and palm-tree print.
+  const skip=part==='Eye'||part==='Head'&&(flex||count!==5)||finish===2||part==='Spine'&&finish===4&&count>1
   const patches=[]
   for(let q=0;q<count;q++)patches.push([byte(),byte(),byte()])
   for(let q=0;q<count;q++){
@@ -95,13 +110,9 @@ function phoenixMesh(){
    const start=offset,width=n+1-(flags&1)
    offset+=width*(m+1)*stride
    if(skip||part==='Ankle'&&finish===1&&q>=10||part==='Spine'&&finish===4&&n<10)continue
-   // Choose a lower-density grid for broad surfaces. Keep face parts
-   // and garment seams at full resolution along the vertical axis.
-   const face=part==='Head'&&n>96
-   const cut=face||part==='Eye'&&n>40||part==='Head'&&n===46||
-    part==='Spine'&&n>=32||part==='Hips'
-   const cols=cut?Math.ceil(n*.5):n
-   const rows=face||part==='Eye'&&n>40?m*.5:m
+   // Keep garment seams at full resolution along the vertical axis.
+   const cut=part==='Spine'&&n>=32||part==='Hips'
+   const cols=cut?Math.ceil(n*.5):n,rows=m
    if(part==='Ankle'&&q===2&&finish===1)footwear.push([k,start,width,stride])
    grid(cols,rows,flags,(a,brow)=>{
     let at=start+(Math.round(brow*m)*width+Math.round(a*n))*stride
@@ -111,22 +122,11 @@ function phoenixMesh(){
     let w=flex?read()/255:0
     let u=.01,v=.01,rough=trims[finish]
     ink.setRGB(linear[r],linear[g],linear[b])
-    if(part==='Head'||part==='Eye'){
-     // Carry each eyelid, brow and smile through the same deformation
-     // as the surrounding face. The little brother has a softer jaw,
-     // wider cheeks, taller eyes and a shorter nose.
-     const eye=part==='Eye',h=eye?y-.8:y
-     const side=abs(x),jaw=bell((h+6.3)/3.6),cheek=bell((h+3.7)/2.25)*bell((side-4.9)/2.21)
-     const orbit=bell((h+.8)/1.88)*bell((side-3.4)/2.45)
-     const nose=bell((h+3.4)/1.47)*bell(x/1.84)
-     const front=clamp((-z-3.7)/3.05)
-     x*=.986+.085*jaw-.133*bell((h+6.1)/1.98)*bell(x/4.99)*front
-     y=y*.91+(eye?y*.34:(h+.8)*.24*orbit*front)+.051*(h+6.1)*bell((h+6.1)/1.74)*front
-     z=.96*z+front*(.115*nose-.17*cheek-(eye?.092:0))
-     if(!eye){
-       ink.r*=1.035;ink.g*=.97-.106*cheek;ink.b*=.98-.064*cheek
-       ink.multiplyScalar(1-.21*smooth((h-1.55)*.76))
-     }
+    if(part==='Head'){
+     // Ears sit slightly wider on Phoenix's rounder head.
+     x+=(x-Math.sign(x)*7.24)*.5
+     y=.91*y+(y+2.6)*.26
+     z*=.96
     }else if(part==='Spine'){
      if(finish===4){
       if(flex){
@@ -135,9 +135,9 @@ function phoenixMesh(){
        y+=.93*gusset
       }
       const white=linear[r]
-      ink.setRGB(white*.942,white*1.04,white*1.198)
+      ink.setRGB(white*1.14,white*1.11,white*1.13)
       if(!flex&&z<0&&n===58){
-       u=clamp(.5-(x+.92)/19.25);v=clamp(.5+(y-22.4)/19.25)
+       u=clamp(.5-(x-.42)/22.9);v=clamp(.5+(y-22.9)/22.9)
       }
      }
      const loose=1+.079*smooth((11-y)/9)
@@ -148,7 +148,7 @@ function phoenixMesh(){
       // half-fist on the free hand. Keep the thumb outside the palm.
       const side=skeleton[k][0]==='Hand.L'?1:-1
       if(y<-4.7&&z>-2.89){
-       const radius=side===1?4.42:8.1,angle=(-y-4.7)/radius
+       const radius=side===-1?4.42:8.1,angle=(-y-4.7)/radius
        y=-4.7-(radius+side*x)*sin(angle)
        x=x*cos(angle)-side*radius*(1-cos(angle))
       }
@@ -162,8 +162,8 @@ function phoenixMesh(){
      }else ink.setHex(0x171e2b)
      x*=.86;y*=.80;z*=.80
     }else if(part==='Hips'){
-     ink.setHex(0x1b1a23).multiplyScalar(.35+linear[r]*220)
-     x*=.81;y*=.749;z*=.792
+     ink.setHex(0x1b1a1f).multiplyScalar(.35+linear[r]*220)
+     x*=.81;y=y*.749-smooth((-y-9)/7);z*=.792
     }else if(part==='Thigh'){
      x*=.84;y*=.716;z*=.812
     }
@@ -199,41 +199,19 @@ function phoenixMesh(){
   const shoulder=bones.indexOf(joints['Shoulder.'+suffix])
   grid(16,10,1,(u,v)=>{
    const a=tau*u,b=PI*(v-.5)
-   ink.setHex(0xdee9f7).multiplyScalar(.91+.095*sin(b))
+   ink.setHex(0xf1edec).multiplyScalar(.91+.095*sin(b))
    point(shoulder,3.03*sin(a)*cos(b),2.64*sin(b)-.79,-3.53*cos(a)*cos(b),ink,.90)
   })
  }
 
- // Hair grows from the crown toward a blunt, gently broken fringe.
- // Overlapping locks vary their parting, length and gloss.
- const crown=bones.indexOf(joints.Head)
- function hair(a,v,depth,extra,tint){
-  const front=smooth((cos(a)+.56)/1.09),fringe=smooth((cos(a)-.44)/.37)
-  const uneven=.24*sin(a*17)+.13*cos(a*24)+.073*sin(a*37)
-  const line=-6.56+6.63*front+2.87*fringe+uneven+extra
-  const angle=Math.acos(max(-.957,min(1,(line-2.35)/9.98)))*(1-v)
-  const turn=a+.277*sin(v*2.65+.32)*sin(a-.98)
-  const r=sin(angle)*(1-.07*smooth((.113-v)*9))
-  const wave=(.052*cos(17*a-.2)+.035*sin(a*27))*(1-v)
-  const x=sin(turn)*r*(9.42+depth+wave)+1.09*v*v
-  const y=2.35+cos(angle)*(9.98+depth+wave)+.19*sin(a*2+.82)*sin(angle)
-  const z=1.01+.32*v-cos(turn)*r*(10.63+depth+wave)
-  const gloss=bell((v-.35-.086*cos(a*3))/.118)
-  ink.setHex(0x211b20).multiplyScalar(tint*(.57+gloss*.59+.27*v+.12*sin(a*25)+.13*cos(a*31)))
-  point(crown,x,y,z,ink,.514)
+ const crown=bones.indexOf(joints.Head),locks=explorerHair(true),start=pos.length/3
+ for(let k=0;k<locks.p.length;k+=3){
+  ink.fromArray(locks.c,k)
+  point(crown,locks.p[k],locks.p[k+1],locks.p[k+2],ink,.514)
  }
- grid(90,18,1,(u,v)=>hair(tau*u,v,-.052,0,1))
- for(let lock=0;lock<104;lock++){
-  const a=tau*(lock+.24*sin(45*lock))/104
-  const thick=.027+.024*(.5+.5*sin(lock*29)),tint=.92+.25*cos(7*lock)
-  const fringe=.24+.37*(.5-.5*cos(lock*41))+.19*sin(lock*4)
-  grid(3,9,0,(u,v)=>{
-   const sweep=(.018+.035*cos(lock*13))*sin(PI*v)
-   const w=(2*u-1)*thick*(.16+.84*smooth(v*6))*(1-.33*v)
-   hair(a+w+sweep,v*(.82+.16*sin(lock*17)),.069+.038*sin(u*PI),-fringe*(.49+.51*sin(u*PI)),tint*(.82+.31*sin(u*PI)))
-  })
- }
-  // A single soft lavender hippo. The belly rests in the crook of his arm,
+ for(const i of locks.i)indices.push(i+start)
+
+ // A single soft lavender hippo. The belly rests in the crook of his arm,
  // with the free hand still able to balance on a ride or wave in flight.
  const plush=bones.indexOf(joints.Hippo),harness=bones.indexOf(joints.Harness)
  function plushPart(rgb,x,y,z,rx,ry,rz,tilt=0,n=12,rough=.91){
@@ -243,24 +221,32 @@ function phoenixMesh(){
    point(plush,x+vx*cos(tilt)-vy*sin(tilt),y+vy*cos(tilt)+vx*sin(tilt),z-rz*cos(a)*cos(b),ink,rough)
   })
  }
- const violet=0x79749a,mauve=0x9b95b8,rose=0xf3b0b1,cream=0xe1d6ea
+ const violet=0x9679a5,mauve=0xaf90bf,rose=0xc88295,cream=0xebc9da
  plushPart(violet,0,0,0,5.13,5.52,4.45,0,20)
- plushPart(cream,0,-.25,-2.98,3.64,4.35,1.71,0,16)
- plushPart(0x3b999b,0,3.18,-.14,4.47,1.53,4.04,0,16)
- plushPart(0xf6c563,0,3.25,-4.38,.9,.9,.24)
+ plushPart(0xa88ab7,0,-.25,-2.98,3.64,4.35,1.71,0,16)
+ plushPart(mauve,-3.72,-1.27,2.87,2.63,.71,.81,-.16)
  plushPart(mauve,0,6.96,-.27,5.86,4.57,4.42,0,24)
- plushPart(0xab95ae,0,5.69,-3.04,5.26,2.94,2.7,0,18)
- plushPart(0xe3c1d1,0,6.22,-3.56,5.34,2.71,2.98,0,20)
+ plushPart(0xa481ad,0,5.42,-3.04,5.26,2.94,2.7,0,18)
+ plushPart(0xbf9fca,0,6.05,-3.56,5.34,2.71,2.98,0,24)
+ for(let q=-1;q<=1;q++)plushPart(cream,q*.46,11.48,-.42,.21,.45,.29,-q*.49,8)
+ // Embroidered smile follows the rounded muzzle, just below the tusks.
+ grid(5,16,1,(u,v)=>{
+  const x=7.4*(v-.5),y=4.47+.081*x*x,a=tau*u
+  const z=-3.56-2.98*Math.sqrt(1-(x/5.34)**2-((y-6.05)/2.71)**2)
+  ink.setHex(0x503467)
+  point(plush,x,y+.1*sin(a),z+.11*cos(a),ink,.91)
+ })
  for(const d of [-1,1]){
   plushPart(violet,d*4.29,10.46,-.21,1.52,1.86,1.02,-d*.53)
   plushPart(rose,d*4.42,10.56,-.86,.91,1.18,.48,-d*.53)
-  plushPart(0x211827,d*2.59,8.86,-3.86,.675,.837,.51,0,12,.42)
-  plushPart(0xfff6e3,d*2.59+.168,9.18,-4.31,.179,.186,.093,0,8)
-  plushPart(0x815b70,d*1.84,7.23,-6.18,.455,.567,.31,d*.33,10)
-  plushPart(0xfcfaf0,d*2.17,4.25,-5.16,.548,.71,.51,d*.06,10)
+  plushPart(0x271930,d*2.59,9,-3.74,.55,.91,.51,0,12,.42)
+  plushPart(0xfff6e3,d*2.59+.12,9.29,-4.19,.154,.17,.093,0,8)
+  plushPart(0x745281,d*1.84,7.19,-6.04,.39,.48,.31,d*.33,10)
+  plushPart(0x51374d,d*2.67,10.24,-2.76,.52,.105,.16,-d*.45,10)
+  plushPart(0xfcfaf0,d*2.17,4.45,-5.57,.51,.46,.33,d*.06,10)
   plushPart(mauve,d*4.97,.81,-1.42,1.84,2.76,1.82,d*.68)
   plushPart(violet,d*3.09,-4.2,-1.79,2.26,2.29,2.98,d*.29,14)
-  plushPart(0xcdb7cf,d*3.04,-4.29,-4.49,1.39,1.35,.39,d*.29)
+  plushPart(0xbc9abd,d*3.04,-4.29,-4.49,1.39,1.35,.39,d*.29)
   for(let q=-1;q<=1;q++)plushPart(cream,d*3.04+q*.77,-3.56-.15*abs(q),-4.86,.237,.28,.11,0,7)
   // Two narrow bands turn the toy into a little backpack in the water.
   grid(8,30,1,(u,v)=>{
@@ -330,8 +316,12 @@ export function makePhoenix(day=true){
  const hand=new T.Object3D()
  hand.name='Phoenix hand';group.add(hand)
  const {Hips:hips,Spine:spine,Head:head}=joints
+ head.scale.setScalar(1.27)
+ const face=explorerFace(true),toMetres=new T.Matrix4().makeScale(.01,.01,.01)
+ face.matrixAutoUpdate=false
+ group.add(face)
  const limbs=['R','L'].map((s,i)=>({
-  side:i?1:-1,eye:joints['Eye.'+s],arm:joints['Shoulder.'+s],elbow:joints['Elbow.'+s],wrist:joints['Hand.'+s],
+  side:i?1:-1,arm:joints['Shoulder.'+s],elbow:joints['Elbow.'+s],wrist:joints['Hand.'+s],
   thigh:joints['Thigh.'+s],knee:joints['Shin.'+s],ankle:joints['Ankle.'+s]
  }))
  const downward=new T.Vector3(0,-1,0),local=new T.Vector3(),mix=new T.Quaternion()
@@ -344,11 +334,11 @@ export function makePhoenix(day=true){
   ankle.rotation.set(0,side*1.49,0)
   ankle.quaternion.premultiply(mix).premultiply(mix.copy(knee.quaternion).invert())
  }
- const left=limbs[1],grip=new T.Quaternion(),armRest=new T.Quaternion(),leftWrist=new T.Quaternion(),
-  across=new T.Vector3(-1,.073,.064).normalize(),palm=new T.Vector3(0,.45,-1),thumbUp=new T.Vector3()
- thumbUp.crossVectors(palm,across.negate()).normalize()
+ const holding=limbs[0],free=limbs[1],grip=new T.Quaternion(),armRest=new T.Quaternion(),holdWrist=new T.Quaternion(),
+  across=new T.Vector3(-.75,.65,.19).normalize(),palm=new T.Vector3(.25,.06,.96),thumbUp=new T.Vector3()
+ thumbUp.crossVectors(palm,across).normalize()
  palm.crossVectors(across,thumbUp).normalize()
- leftWrist.setFromRotationMatrix(new T.Matrix4().makeBasis(palm,across,thumbUp))
+ holdWrist.setFromRotationMatrix(new T.Matrix4().makeBasis(palm,across,thumbUp))
  function hug(t,back,wave){
   const toy=joints.Hippo
   joints.Harness.scale.setScalar(back?1:.0001)
@@ -357,14 +347,14 @@ export function makePhoenix(day=true){
    return
   }
   const bob=.46*wave+.17*sin(t*3.15)
-  toy.position.set(11.74,19.42+bob,-9.59)
-  toy.rotation.set(.028+.037*wave,-.283,-.113+.04*wave)
-  left.arm.rotation.set(.38+.017*wave,0,.735,'ZXY')
-  local.set(-5.59,-2.42+bob,-10.31).normalize()
-  armRest.copy(left.arm.quaternion).invert()
+  toy.position.set(-12.82,6.2+bob,-9.78)
+  toy.rotation.set(-.073+.037*wave,-.4,-.05+.04*wave)
+  holding.arm.rotation.set(.15+.017*wave,0,-.59,'ZXY')
+  local.set(-2.9,-4.23+bob,-11.2).normalize()
+  armRest.copy(holding.arm.quaternion).invert()
   grip.setFromUnitVectors(downward,local)
-  left.elbow.quaternion.copy(armRest).multiply(grip)
-  left.wrist.quaternion.copy(grip).invert().multiply(leftWrist)
+  holding.elbow.quaternion.copy(armRest).multiply(grip)
+  holding.wrist.quaternion.copy(grip).invert().multiply(holdWrist)
  }
  function reachFor(food,t,move){
   const u=(t-food.start)/(food.until-food.start)
@@ -376,12 +366,12 @@ export function makePhoenix(day=true){
    r.set(r.x+(x-r.x)*w,r.y+(y-r.y)*w,r.z+(z-r.z)*w)
   }
   hips.position.y-=36.5*(1-cos(squat*1.04));hips.position.z+=4.3*squat
-  aim(spine,grass?-.04-1.17*reach*(1-move):.11*reach,-.115,-.08)
-  aim(head,grass?-.13:.158*reach-.13,.121,.06)
-  const {arm,elbow,wrist}=limbs[0]
-  aim(arm,.61+reach*(grass?.64:1.42),-.12,grass?-.39:-.57)
-  aim(elbow,1.62-1.45*reach,.09,.43)
-  aim(wrist,.23,.51,.25)
+  aim(spine,grass?-.04-1.17*reach*(1-move):.11*reach,.115,.08)
+  aim(head,grass?-.13:.158*reach-.13,-.121,-.06)
+  const {arm,elbow,wrist}=free
+  aim(arm,.61+reach*(grass?.64:1.42),.12,grass?.39:.57)
+  aim(elbow,1.62-1.45*reach,-.09,-.43)
+  aim(wrist,.23,-.51,-.25)
   for(const {side,thigh,knee,ankle} of limbs){
    aim(thigh,1.04,0,.24*side,squat)
    aim(knee,-2.08,0,0,squat)
@@ -431,12 +421,10 @@ export function makePhoenix(day=true){
   const blink=1-.951*smooth(1-min(abs((t+.29)%7.53-1.22),abs((t+.29)%7.53-5.36))/.139)
   const delight=smooth((sin(t*1.5+.7)+.31)/1.16)
   const giggle=delight*(.54+.46*sin(t*16.76))
-  joints.Smile.rotation.x=-.015-.059*delight-.043*giggle-.017*breath
   head.rotation.x+=delight*.055+.038*giggle
   head.rotation.z+=.048*delight
   spine.rotation.x+=.027*giggle
-  for(const {side,eye,arm,elbow,wrist,thigh,knee,ankle} of limbs){
-   eye.scale.y=blink*(1-.154*delight-.05*giggle)
+  for(const {side,arm,elbow,wrist,thigh,knee,ankle} of limbs){
    const swing=side*cos(cycle),rise=side*phase
    wrist.rotation.set(.097+.07*wind,-side*.147,-side*.128)
    if(ride){
@@ -504,7 +492,11 @@ export function makePhoenix(day=true){
    hips.position.y+=hold*tree.grip*100
    hips.updateMatrixWorld(true)
   }
-  hand.position.set(1.2,-4.2,-.32).applyMatrix4(limbs[0].wrist.matrixWorld).multiplyScalar(.01)
+  face.matrix.multiplyMatrices(toMetres,head.matrixWorld)
+  face.matrixWorldNeedsUpdate=true
+  face.morphTargetInfluences[0]=1-blink*(1-.154*delight-.05*giggle)
+  face.morphTargetInfluences[1]=.33*delight+.58*giggle+.12*breath
+  hand.position.set(-1.2,-4.2,-.32).applyMatrix4(free.wrist.matrixWorld).multiplyScalar(.01)
  }
  pose(0)
  return {group,pose}
